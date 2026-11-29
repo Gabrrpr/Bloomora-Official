@@ -1,6 +1,6 @@
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Depends, HTTPException, status, UploadFile, File, Query
 from sqlalchemy.orm import Session
-from sqlalchemy import desc, text
+from sqlalchemy import desc, text, tuple_
 from typing import List
 from uuid import UUID
 from datetime import datetime, timezone
@@ -345,15 +345,33 @@ async def create_message(
 
 @router.get("/history/{user_id}", response_model=List[MessageOut])
 def get_chat_history(
-    user_id: str,
+    user_id: UUID,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    limit: int | None = Query(None, ge=1, le=100),
+    cursor_time: datetime | None = None,
+    cursor_id: UUID | None = None,
+    newer: bool = False,
+    staff_only: bool = False,
 ):
-    if current_user.role == RoleEnum.customer:
-        if str(current_user.id) != user_id:
-            raise HTTPException(status_code=403, detail="Access denied")
+    if current_user.role == RoleEnum.customer and str(current_user.id) != str(user_id):
+        raise HTTPException(status_code=403, detail="Access denied")
+    if (cursor_time is None) != (cursor_id is None):
+        raise HTTPException(status_code=422, detail="Both cursor fields are required")
 
-    messages = db.query(Chat).filter(Chat.user_id == user_id).order_by(Chat.created_at.asc()).all()
+    query = db.query(Chat).filter(Chat.user_id == user_id)
+    if staff_only:
+        query = query.filter(Chat.sender != 'customer')
+    if cursor_id is not None:
+        key = tuple_(Chat.created_at, Chat.id)
+        cursor = (cursor_time, cursor_id)
+        query = query.filter(key > cursor if newer else key < cursor)
+
+    if limit is None or newer:
+        messages = query.order_by(Chat.created_at, Chat.id).limit(limit).all()
+    else:
+        messages = query.order_by(Chat.created_at.desc(), Chat.id.desc()).limit(limit).all()
+        messages.reverse()
     return [serialize_chat(m) for m in messages]
 
 @router.get("/conversations", response_model=ConversationList)

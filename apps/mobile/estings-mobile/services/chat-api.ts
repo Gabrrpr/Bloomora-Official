@@ -29,14 +29,32 @@ export async function createChatSession({ session }: { session: AuthSession }) {
   });
 }
 
+export const chatPageSize = 10;
+export type ChatCursor = Pick<BackendChatMessage, 'id' | 'created_at'>;
+
 export async function getChatHistory({
   session,
   userId,
+  cursor,
+  newer = false,
+  staffOnly = false,
+  limit = chatPageSize,
 }: {
   session: AuthSession;
   userId: string;
+  cursor?: ChatCursor;
+  newer?: boolean;
+  staffOnly?: boolean;
+  limit?: number;
 }) {
-  return apiFetch<BackendChatMessage[]>(`/chats/history/${encodeURIComponent(userId)}`, {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (cursor) {
+    params.set('cursor_time', cursor.created_at);
+    params.set('cursor_id', cursor.id);
+  }
+  if (newer) params.set('newer', 'true');
+  if (staffOnly) params.set('staff_only', 'true');
+  return apiFetch<BackendChatMessage[]>(`/chats/history/${encodeURIComponent(userId)}?${params}`, {
     method: 'GET',
     token: session.accessToken,
   });
@@ -111,7 +129,7 @@ export async function uploadChatImage({
       },
       method: 'POST',
     });
-  } catch (error) {
+  } catch {
     await assertNetworkConnection();
     throw new ApiError(0, 'Unable to upload image (E-NETWORK-002). Please try again.');
   }

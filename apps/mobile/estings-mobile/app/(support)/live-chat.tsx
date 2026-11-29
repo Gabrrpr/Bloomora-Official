@@ -36,6 +36,7 @@ import {
   Platform,
   Pressable,
   BackHandler,
+  FlatList,
   ScrollView,
   StyleSheet,
   Text,
@@ -47,6 +48,8 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { theme } from '@/constants/theme';
 import {
+  chatPageSize,
+  type ChatCursor,
   createChatSession,
   deleteChatMessage,
   getChatHistory,
@@ -158,7 +161,12 @@ const emptySheetContent: Record<
 export default function LiveChatScreen({ onRequestClose }: { onRequestClose?: () => void } = {}) {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ productId?: string; productName?: string; productPrice?: string; quote?: string }>();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<FlatList<ChatMessage>>(null);
+  const olderCursor = useRef<ChatCursor | undefined>(undefined);
+  const loadingOlder = useRef(false);
+  const [canLoadOlder, setCanLoadOlder] = useState(false);
+  const [paging, setPaging] = useState(false);
+  const previousOffset = useRef(0);
   const chatPopSoundRef = useRef<Audio.Sound | null>(null);
   const chatPopUriRef = useRef<string | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
@@ -250,9 +258,26 @@ export default function LiveChatScreen({ onRequestClose }: { onRequestClose?: ()
   const floatingMenuBottom = composerHeight + theme.spacing.sm;
   const chatOptionsTop = headerTopPadding + 64;
 
-  useEffect(() => {
-    scrollToLatest();
-  }, [messages.length]);
+  async function loadOlder() {
+    if (!session || !chatSessionId || !olderCursor.current || loadingOlder.current) return;
+    loadingOlder.current = true;
+    setPaging(true);
+    try {
+      const page = await getChatHistory({ session, userId: chatSessionId, cursor: olderCursor.current });
+      olderCursor.current = page.length === chatPageSize ? page[0] : undefined;
+      setCanLoadOlder(Boolean(olderCursor.current));
+      setMessages(current => {
+        const ids = new Set(current.map(message => message.id));
+        const older = page.filter(message => !ids.has(message.id)).map(mapBackendChatMessage);
+        return [initialMessages[0], ...older, ...current.filter(message => message.id !== initialMessages[0].id)];
+      });
+    } catch {
+      setValidationMessage('Could not load earlier messages. Tap Load earlier messages to retry.');
+    } finally {
+      loadingOlder.current = false;
+      setPaging(false);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -312,18 +337,26 @@ export default function LiveChatScreen({ onRequestClose }: { onRequestClose?: ()
           return;
         }
 
+        olderCursor.current = history.length === chatPageSize ? history[0] : undefined;
+        setCanLoadOlder(Boolean(olderCursor.current));
         mergeHistory(history);
-
+        let newest = history[history.length - 1];
+        let polling = false;
         historyPollTimer = setInterval(() => {
-          getChatHistory({ session: nextSession, userId: nextChatSession.id })
-            .then(mergeHistory)
+          if (polling) return;
+          polling = true;
+          getChatHistory({ session: nextSession, userId: nextChatSession.id, cursor: newest, newer: true })
+            .then(page => {
+              if (page.length) newest = page[page.length - 1];
+              mergeHistory(page);
+            })
             .catch(() => {
               if (isMounted) {
                 setSupportStatus((currentStatus) =>
                   currentStatus === 'Sign in required' ? currentStatus : 'Inactive'
                 );
               }
-            });
+            }).finally(() => { polling = false; });
         }, chatHistoryPollMs);
 
         const websocket = new WebSocket(getChatWebSocketUrl({ session: nextSession, userId: nextChatSession.id }));
@@ -482,13 +515,13 @@ export default function LiveChatScreen({ onRequestClose }: { onRequestClose?: ()
       Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
       () => {
         setActiveFloatingMenu(null);
-        setTimeout(scrollToLatest, 80);
+        if (previousOffset.current < 80) setTimeout(scrollToLatest, 80);
       }
     );
     const hideSubscription = Keyboard.addListener(
       Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
       () => {
-        setTimeout(scrollToLatest, 80);
+        if (previousOffset.current < 80) setTimeout(scrollToLatest, 80);
       }
     );
 
@@ -506,7 +539,7 @@ export default function LiveChatScreen({ onRequestClose }: { onRequestClose?: ()
 
   function scrollToLatest() {
     requestAnimationFrame(() => {
-      scrollRef.current?.scrollToEnd({ animated: true });
+      scrollRef.current?.scrollToOffset({ offset: 0, animated: true });
     });
   }
 
@@ -675,6 +708,7 @@ export default function LiveChatScreen({ onRequestClose }: { onRequestClose?: ()
       // Add the customer's message before the request so a fast automated WebSocket reply
       // can never appear above the question that triggered it.
       setMessages((currentMessages) => [...currentMessages, optimisticMessage]);
+      scrollToLatest();
       const savedMessage = await sendChatMessage({
         imageUrl: uploadedImage?.image_url,
         session,
@@ -875,24 +909,48 @@ export default function LiveChatScreen({ onRequestClose }: { onRequestClose?: ()
         </Pressable>
       </View>
 
-      <ScrollView
+      <FlatList
         ref={scrollRef}
+        inverted
+        data={messages.slice().reverse()}
+        keyExtractor={message => message.id}
         style={styles.messages}
         contentContainerStyle={styles.messagesContent}
         keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
         keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-        onContentSizeChange={scrollToLatest}>
-        <Text style={styles.dateLabel}>Today</Text>
-
-        <View style={styles.safetyTip}>
-          <Info size={theme.icon.sm} color="#B7791F" />
-          <Text style={styles.safetyTipText}>
-            {"Esting's will never ask for passwords, OTPs, or payment details in chat."}
-          </Text>
-        </View>
-
-        {messages.map((message, index) => {
+        maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 60 }}
+        scrollEventThrottle={16}
+        onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
+          const offset = contentOffset.y;
+          const movingBack = offset > previousOffset.current;
+          previousOffset.current = offset;
+          if (movingBack && contentSize.height - layoutMeasurement.height - offset < 100) void loadOlder();
+        }}
+        ListHeaderComponent={
+          <SuggestedQuestionsCard
+            onBack={selectedFaqCategory ? handleBackToFaqTopics : undefined}
+            onQuestionPress={handleSuggestedQuestion}
+            questions={suggestedQuestions}
+            title={selectedFaqCategory ? selectedFaqCategory.category : 'Choose an inquiry'}
+          />
+        }
+        ListFooterComponent={
+          canLoadOlder ? (
+            <Pressable accessibilityRole="button" disabled={paging} onPress={() => void loadOlder()}>
+              <Text style={styles.dateLabel}>{paging ? 'Loading…' : 'Load earlier messages'}</Text>
+            </Pressable>
+          ) : (
+            <View style={styles.safetyTip}>
+              <Info size={theme.icon.sm} color="#B7791F" />
+              <Text style={styles.safetyTipText}>
+                {"Esting's will never ask for passwords, OTPs, or payment details in chat."}
+              </Text>
+            </View>
+          )
+        }
+        renderItem={({ item: message, index: reverseIndex }) => {
+          const index = messages.length - 1 - reverseIndex;
+          if (canLoadOlder && message.id === initialMessages[0].id) return null;
           const groupPosition = getMessageGroupPosition(messages, index);
           const isConnectedToNextMessage =
             index < messages.length - 1 && messages[index + 1].sender === message.sender;
@@ -917,14 +975,8 @@ export default function LiveChatScreen({ onRequestClose }: { onRequestClose?: ()
               />
             </View>
           );
-        })}
-        <SuggestedQuestionsCard
-          onBack={selectedFaqCategory ? handleBackToFaqTopics : undefined}
-          onQuestionPress={handleSuggestedQuestion}
-          questions={suggestedQuestions}
-          title={selectedFaqCategory ? selectedFaqCategory.category : 'Choose an inquiry'}
-        />
-      </ScrollView>
+        }}
+      />
 
       {activeFloatingMenu && isSignedIn ? (
         <FloatingMenu
@@ -1455,23 +1507,22 @@ function HeaderGradient() {
 
 function mergeBackendMessages(currentMessages: ChatMessage[], history: BackendChatMessage[]) {
   if (history.length === 0) {
-    return initialMessages;
+    return currentMessages;
   }
 
-  const existingIds = new Set(currentMessages.map((message) => message.id));
-  const mergedMessages =
-    currentMessages[0]?.id === initialMessages[0].id
-      ? [...currentMessages]
-      : [initialMessages[0], ...currentMessages];
+  const existingIds = new Set(currentMessages.map(message => message.id));
+  const incoming = history.filter(message => !existingIds.has(message.id)).map(mapBackendChatMessage);
+  if (!incoming.length) return currentMessages;
 
-  for (const backendMessage of history) {
-    if (!existingIds.has(backendMessage.id)) {
-      mergedMessages.push(mapBackendChatMessage(backendMessage));
-      existingIds.add(backendMessage.id);
-    }
+  // A poll can fill a gap before a message already delivered over the socket.
+  const conversation = currentMessages.filter(message => message.id !== initialMessages[0].id);
+  for (const message of incoming) {
+    const timestamp = Date.parse(message.createdAt ?? '');
+    const index = conversation.findIndex(existing => Date.parse(existing.createdAt ?? '') > timestamp);
+    if (index < 0) conversation.push(message);
+    else conversation.splice(index, 0, message);
   }
-
-  return mergedMessages;
+  return [initialMessages[0], ...conversation];
 }
 
 function mapBackendChatMessage(message: BackendChatMessage): ChatMessage {
