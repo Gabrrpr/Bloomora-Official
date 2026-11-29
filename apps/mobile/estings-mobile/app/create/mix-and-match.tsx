@@ -23,6 +23,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { withCustomizationAvailability } from '@/components/customization-availability';
 import { AppPageHeader } from '@/components/app-page-header';
 import { GreetingCardComposer } from '@/components/greeting-card-composer';
 import { ProductAddOnSelector } from '@/components/product-add-on-selector';
@@ -34,7 +35,6 @@ import {
   checkAndGenerate,
   getAiUsage,
   getCustomizationProducts,
-  isCustomizationEnabled,
   type AiUsage,
   type CustomizationProduct,
   type GenerationResult,
@@ -118,7 +118,9 @@ const SEARCH_THRESHOLDS: Record<'container' | 'filler' | 'standard', number> = {
   standard: 7,
 };
 
-export default function MixAndMatchScreen() {
+export default withCustomizationAvailability(MixAndMatchScreen);
+
+function MixAndMatchScreen() {
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<ScrollView>(null);
 
@@ -127,7 +129,6 @@ export default function MixAndMatchScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [isGenerating, setIsGenerating] = useState(false);
   const [addingToCart, setAddingToCart] = useState(false);
-  const [customizationEnabled, setCustomizationEnabled] = useState(true);
   const [aiUsage, setAiUsage] = useState<AiUsage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<GenerationResult | null>(null);
@@ -241,9 +242,8 @@ export default function MixAndMatchScreen() {
       setError(null);
 
       try {
-        const [session, toggleRes, productRes, usageRes] = await Promise.all([
+        const [session, productRes, usageRes] = await Promise.all([
           getAuthSession(),
-          isCustomizationEnabled().catch(() => ({ enabled: true })),
           getCustomizationProducts(),
           getAiUsage().catch(() => ({ remaining: 5, limit: 5 })),
         ]);
@@ -251,7 +251,6 @@ export default function MixAndMatchScreen() {
         if (!isActive) return;
 
         setIsSignedIn(Boolean(session));
-        setCustomizationEnabled(toggleRes.enabled);
         setProducts(productRes.filter((product) => product.is_available !== false));
         setAiUsage(usageRes);
       } catch (loadError) {
@@ -404,10 +403,6 @@ export default function MixAndMatchScreen() {
   }
 
   async function handleGenerate() {
-    if (!customizationEnabled) {
-      setError('AI Customization is temporarily disabled during peak seasons.');
-      return;
-    }
 
     if (aiUsage && aiUsage.remaining <= 0) {
       setError(`You have reached your daily limit of ${aiUsage.limit} AI generations. Please try again tomorrow.`);

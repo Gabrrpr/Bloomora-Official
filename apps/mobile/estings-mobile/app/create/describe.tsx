@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { withCustomizationAvailability } from '@/components/customization-availability';
 import { AiArrangementComposer } from '@/components/ai-arrangement-composer';
 import { AiArrangementReview } from '@/components/ai-arrangement-review';
 import { AiArrangementResult } from '@/components/ai-arrangement-result';
@@ -29,7 +30,6 @@ import {
   DEFAULT_CUSTOMIZATION_RULES,
   getAiUsage,
   getCustomizationRules,
-  isCustomizationEnabled,
   type AiUsage,
   type CustomizationRules,
   type DyaRecipePreview,
@@ -72,7 +72,9 @@ function inferArrangementType(prompt: string): keyof CustomizationRules['arrange
   return 'bouquet';
 }
 
-export default function DescribeArrangementScreen() {
+export default withCustomizationAvailability(DescribeArrangementScreen);
+
+function DescribeArrangementScreen() {
   const insets = useSafeAreaInsets();
   const promptInputRef = useRef<TextInput>(null);
   const speechPromptBase = useRef('');
@@ -84,7 +86,6 @@ export default function DescribeArrangementScreen() {
   const [recipePreview, setRecipePreview] = useState<DyaRecipePreview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [aiUsage, setAiUsage] = useState<AiUsage | null>(null);
-  const [customizationEnabled, setCustomizationEnabled] = useState(true);
   const [customizationRules, setCustomizationRules] = useState<CustomizationRules>(DEFAULT_CUSTOMIZATION_RULES);
   const [quantityValidation, setQuantityValidation] = useState<QuantityValidation | null>(null);
   const [isQuantityDetailsVisible, setIsQuantityDetailsVisible] = useState(false);
@@ -163,20 +164,18 @@ export default function DescribeArrangementScreen() {
 
     async function loadScreenData() {
       try {
-        const [session, toggleResponse, usageResponse, rulesResponse] = await Promise.all([
+        const [session, usageResponse, rulesResponse] = await Promise.all([
           getAuthSession(),
-          isCustomizationEnabled().catch(() => ({ enabled: true })),
           getAiUsage().catch(() => ({ remaining: 5, limit: 5 })),
           getCustomizationRules().catch(() => DEFAULT_CUSTOMIZATION_RULES),
         ]);
 
         if (!active) return;
         setIsSignedIn(Boolean(session));
-        setCustomizationEnabled(toggleResponse.enabled);
         setAiUsage(usageResponse);
         setCustomizationRules(rulesResponse);
       } catch {
-        if (active) setCustomizationEnabled(true);
+        if (active) setError('Unable to load arrangement details. Please try again.');
       }
     }
 
@@ -246,10 +245,6 @@ export default function DescribeArrangementScreen() {
   }, [isListening, isProcessing, prompt]);
 
   const handleReview = useCallback(async () => {
-    if (!customizationEnabled) {
-      setError('AI Customization is temporarily disabled during peak seasons.');
-      return;
-    }
     if (!prompt.trim() || isProcessing) return;
 
     const session = await requireSignedIn('review your arrangement');
@@ -287,7 +282,7 @@ export default function DescribeArrangementScreen() {
     } finally {
       setIsProcessing(false);
     }
-  }, [customizationEnabled, customizationRules, isProcessing, prompt]);
+  }, [customizationRules, isProcessing, prompt]);
 
   const handleGenerate = useCallback(async () => {
     if (!recipePreview || isProcessing) return;
