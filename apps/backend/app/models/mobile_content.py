@@ -6,6 +6,17 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID
 from .base import Base, now_utc
 
 
+class CustomerAnnouncement(Base):
+    __tablename__ = "customer_announcements"
+
+    id = Column(String(64), primary_key=True)
+    emoji = Column(String(8), nullable=False, default="")
+    image = Column(Text, nullable=False, default="")
+    text = Column(String(120), nullable=False)
+    active = Column(Boolean, nullable=False, default=True, index=True)
+    created_at = Column(DateTime(timezone=True), default=now_utc)
+
+
 class FeedPost(Base):
     __tablename__ = "feed_posts"
 

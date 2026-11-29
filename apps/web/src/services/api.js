@@ -474,6 +474,14 @@ export const api = {
     return api.delete(`/commerce/promos/${id}`);
   },
 
+  async getCustomerAnnouncements() {
+    return api.get('/customer-announcements/admin');
+  },
+
+  async replaceCustomerAnnouncements(data) {
+    return api.put('/customer-announcements/', data);
+  },
+
   async getAdvertisements() {
     return api.get('/commerce/advertisements');
   },

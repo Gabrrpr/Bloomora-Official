@@ -17,6 +17,6 @@ from .order_item import OrderItem, StockReservation
 from .cart import CartItem
 from .commerce import Advertisement, CommerceSetting, ShippingMethod
 from .mobile_feed import CampaignReaction, FeedEvent, FeedPlacement, ProductFeedControl
-from .mobile_content import CategoryBanner, FeedPost, FeedPostReaction
+from .mobile_content import CategoryBanner, CustomerAnnouncement, FeedPost, FeedPostReaction
 from .faq import FaqCategory, FaqItem
 from .delivery_operations import BranchDeliverySetting, ExternalShipment, ExternalShipmentEvent

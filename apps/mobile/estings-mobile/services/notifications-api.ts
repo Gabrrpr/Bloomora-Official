@@ -11,6 +11,14 @@ type BackendNotification = {
   type?: string | null;
 };
 
+type CustomerAnnouncement = {
+  active?: boolean;
+  emoji?: string;
+  id: string;
+  image?: string;
+  text: string;
+};
+
 export type MobileNotification = {
   createdAt?: string;
   id: string;
@@ -19,7 +27,22 @@ export type MobileNotification = {
   orderId?: string;
   title: string;
   type: string;
+  emoji?: string;
+  image?: string;
 };
+
+export async function getCustomerAnnouncements() {
+  const announcements = await apiFetch<CustomerAnnouncement[]>('/customer-announcements/');
+  return announcements.filter((item) => item.active !== false && item.text?.trim()).map((item) => ({
+    id: `announcement-${item.id}`,
+    title: item.text.trim(),
+    message: 'A customer update from Esting’s.',
+    type: 'promotion',
+    isRead: false,
+    emoji: item.emoji || '📣',
+    image: item.image || undefined,
+  } satisfies MobileNotification));
+}
 
 export async function getNotifications({ session }: { session: AuthSession }) {
   const notifications = await apiFetch<BackendNotification[]>('/notifications/', {
