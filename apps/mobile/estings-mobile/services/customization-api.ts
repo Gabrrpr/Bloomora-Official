@@ -96,6 +96,8 @@ export type UnavailableItem = {
 };
 
 export type GenerationPayload = {
+  arrangement_type?: ArrangementLimitKey;
+  box_positions?: { hole: number; product_id: string }[];
   accessory_id?: string;
   flower_id?: string;
   prompt_text: string;
