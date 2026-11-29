@@ -132,6 +132,18 @@ export async function apiFetch<T>(path: string, options: ApiRequestOptions = {})
       const body = await response.json();
       if (typeof body?.detail === 'string') {
         message = body.detail;
+      } else if (Array.isArray(body?.detail)) {
+        const details = body.detail
+          .map((item: unknown) => {
+            if (typeof item === 'string') return item;
+            if (!item || typeof item !== 'object') return '';
+            const issue = item as { loc?: unknown[]; msg?: string; message?: string };
+            const location = Array.isArray(issue.loc) ? issue.loc.filter((part) => part !== 'body').join('.') : '';
+            const description = issue.msg ?? issue.message ?? '';
+            return [location, description].filter(Boolean).join(': ');
+          })
+          .filter(Boolean);
+        if (details.length) message = details.join(' ');
       }
     } catch {
       // Keep the status-based fallback message.

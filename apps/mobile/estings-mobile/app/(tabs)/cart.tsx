@@ -34,6 +34,7 @@ import {
 import { shopApi } from '@/services/shop-api';
 import { getStoreBranch, type StoreBranch } from '@/services/branch-preference';
 import { validateVoucher, type AppliedVoucher } from '@/services/commerce-api';
+import { getOrderBundleQuote, type OrderBundleQuote } from '@/services/order-quote-api';
 import { buildCartProductRecommendations, createRecommendationSeed } from '@/utils/product-recommendations';
 
 const outlineColor = 'rgba(31, 42, 36, 0.11)';
@@ -74,6 +75,7 @@ export default function CartScreen() {
   const [appliedVoucher, setAppliedVoucher] = useState<AppliedVoucher | null>(null);
   const [voucherMessage, setVoucherMessage] = useState<string | null>(null);
   const [isValidatingVoucher, setIsValidatingVoucher] = useState(false);
+  const [bundleQuote, setBundleQuote] = useState<OrderBundleQuote | null>(null);
   const lastVoucherParam = useRef<string | null>(null);
   const selectedCartItems = useMemo(
     () => cartItems.filter((item) => selectedProductIds.has(item.product.id)),
@@ -81,6 +83,14 @@ export default function CartScreen() {
   );
   const cartSummary = getCartSummary(selectedCartItems);
   const selectedItemCount = selectedCartItems.reduce((total, item) => total + item.quantity, 0);
+  const selectedItemsQuoteSignature = useMemo(
+    () => JSON.stringify(selectedCartItems.map((item) => ({
+      addOns: (item.addOns ?? []).map((addOn) => addOn.id),
+      id: item.product.id,
+      quantity: item.quantity,
+    }))),
+    [selectedCartItems],
+  );
   const isSignedIn = Boolean(session);
   const isAllSelected = cartItems.length > 0 && selectedProductIds.size === cartItems.length;
   const productsForRecommendations = recommendedProducts.length > 0 ? recommendedProducts : catalogProducts;
@@ -104,6 +114,31 @@ export default function CartScreen() {
     setVoucherCode(incomingVoucher);
     setVoucherMessage('Voucher filled in from the feed. Tap Apply when you are ready.');
   }, [params.voucher]);
+
+  useEffect(() => {
+    let active = true;
+    if (!selectedCartItems.length) {
+      setBundleQuote(null);
+      return () => {
+        active = false;
+      };
+    }
+
+    const timer = setTimeout(() => {
+      void getOrderBundleQuote({ branch, items: selectedCartItems })
+        .then((quote) => {
+          if (active) setBundleQuote(quote);
+        })
+        .catch(() => {
+          if (active) setBundleQuote(null);
+        });
+    }, 250);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [branch, selectedCartItems, selectedItemsQuoteSignature]);
 
   const loadCart = useCallback(async (showLoading = true, forceRefresh = true) => {
     if (showLoading) {
@@ -459,7 +494,7 @@ export default function CartScreen() {
       if (row.type === 'summary') {
         return (
           <View style={styles.sectionSpacing}>
-            <PriceBreakdown appliedVoucher={appliedVoucher} summary={cartSummary} />
+            <PriceBreakdown appliedVoucher={appliedVoucher} bundleQuote={bundleQuote} summary={cartSummary} />
           </View>
         );
       }
@@ -552,7 +587,7 @@ export default function CartScreen() {
         </View>
       );
     },
-    [appliedVoucher, cartItems.length, cartSummary, handleApplyVoucher, handleRemoveItem, handleToggleSelected, handleUpdateQuantity, isValidatingVoucher, selectedProductIds, voucherCode, voucherMessage],
+    [appliedVoucher, bundleQuote, cartItems.length, cartSummary, handleApplyVoucher, handleRemoveItem, handleToggleSelected, handleUpdateQuantity, isValidatingVoucher, selectedProductIds, voucherCode, voucherMessage],
   );
 
   if (isLoading) {
@@ -621,6 +656,7 @@ export default function CartScreen() {
           }}
           summary={cartSummary}
           appliedVoucher={appliedVoucher}
+          bundleQuote={bundleQuote}
           bottomInset={insets.bottom}
         />
       ) : null}
@@ -853,6 +889,7 @@ const CartLineItem = memo(function CartLineItem({
 function CheckoutBar({
   appliedVoucher,
   bottomInset,
+  bundleQuote,
   isAllSelected,
   isCheckingOut,
   itemCount,
@@ -862,6 +899,7 @@ function CheckoutBar({
 }: {
   appliedVoucher: AppliedVoucher | null;
   bottomInset: number;
+  bundleQuote: OrderBundleQuote | null;
   isAllSelected: boolean;
   isCheckingOut: boolean;
   itemCount: number;
@@ -870,14 +908,16 @@ function CheckoutBar({
   summary: ReturnType<typeof getCartSummary>;
 }) {
   const [isBreakdownOpen, setIsBreakdownOpen] = useState(false);
-  const discountCents = getVoucherDiscountCents(summary, appliedVoucher);
-  const totalCents = Math.max(0, summary.subtotalCents - discountCents);
+  const subtotalCents = getQuotedSubtotalCents(summary, bundleQuote);
+  const voucherDiscountCents = getVoucherDiscountCents(subtotalCents, appliedVoucher);
+  const bundleDiscountCents = getBundleDiscountCents(subtotalCents, bundleQuote);
+  const totalCents = Math.max(0, subtotalCents - voucherDiscountCents - bundleDiscountCents);
 
   return (
     <View style={[styles.checkoutBarWrap, { bottom: Math.max(bottomInset + floatingCheckoutOffset, 104) }]}>
       {isBreakdownOpen ? (
         <View style={styles.checkoutBreakdownPanel}>
-          <PriceBreakdown appliedVoucher={appliedVoucher} summary={summary} compact />
+          <PriceBreakdown appliedVoucher={appliedVoucher} bundleQuote={bundleQuote} summary={summary} compact />
         </View>
       ) : null}
       <View style={styles.checkoutTotalRow}>
@@ -1049,21 +1089,28 @@ function SkeletonBlock({ style }: { style: object }) {
 
 function PriceBreakdown({
   appliedVoucher,
+  bundleQuote,
   compact = false,
   summary,
 }: {
   appliedVoucher?: AppliedVoucher | null;
+  bundleQuote?: OrderBundleQuote | null;
   compact?: boolean;
   summary: ReturnType<typeof getCartSummary>;
 }) {
-  const discountCents = getVoucherDiscountCents(summary, appliedVoucher ?? null);
-  const totalCents = Math.max(0, summary.subtotalCents - discountCents);
+  const subtotalCents = getQuotedSubtotalCents(summary, bundleQuote ?? null);
+  const voucherDiscountCents = getVoucherDiscountCents(subtotalCents, appliedVoucher ?? null);
+  const bundleDiscountCents = getBundleDiscountCents(subtotalCents, bundleQuote ?? null);
+  const totalCents = Math.max(0, subtotalCents - voucherDiscountCents - bundleDiscountCents);
 
   return (
     <View style={[styles.summaryPanel, compact && styles.summaryPanelCompact]}>
-      <SummaryRow label="Subtotal" value={formatPhp(summary.subtotalCents)} />
-      {appliedVoucher && discountCents > 0 ? (
-        <SummaryRow label={`Voucher ${appliedVoucher.code}`} value={`-${formatPhp(discountCents)}`} />
+      <SummaryRow label="Subtotal" value={formatPhp(subtotalCents)} />
+      {bundleQuote?.bundleCampaign && bundleDiscountCents > 0 ? (
+        <SummaryRow label={`Bundle discount (${bundleQuote.bundleCampaign.discountPercent}% off)`} value={`-${formatPhp(bundleDiscountCents)}`} />
+      ) : null}
+      {appliedVoucher && voucherDiscountCents > 0 ? (
+        <SummaryRow label={`Voucher ${appliedVoucher.code}`} value={`-${formatPhp(voucherDiscountCents)}`} />
       ) : null}
       <View style={styles.summaryDivider} />
       <SummaryRow isTotal label="Total" value={formatPhp(totalCents)} />
@@ -1071,12 +1118,22 @@ function PriceBreakdown({
   );
 }
 
-function getVoucherDiscountCents(summary: ReturnType<typeof getCartSummary>, voucher: AppliedVoucher | null) {
+function getQuotedSubtotalCents(summary: ReturnType<typeof getCartSummary>, quote: OrderBundleQuote | null) {
+  if (!quote || !Number.isFinite(quote.subtotal)) return summary.subtotalCents;
+  return Math.max(0, Math.round(quote.subtotal * 100));
+}
+
+function getBundleDiscountCents(subtotalCents: number, quote: OrderBundleQuote | null) {
+  if (!quote) return 0;
+  return Math.min(subtotalCents, Math.max(0, Math.round(quote.bundleDiscount * 100)));
+}
+
+function getVoucherDiscountCents(subtotalCents: number, voucher: AppliedVoucher | null) {
   if (!voucher) {
     return 0;
   }
 
-  return Math.min(summary.subtotalCents, Math.max(0, Math.round(voucher.discount * 100)));
+  return Math.min(subtotalCents, Math.max(0, Math.round(voucher.discount * 100)));
 }
 
 function SummaryRow({ isTotal = false, label, value }: { isTotal?: boolean; label: string; value: string }) {

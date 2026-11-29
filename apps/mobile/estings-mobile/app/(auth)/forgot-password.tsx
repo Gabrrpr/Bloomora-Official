@@ -16,11 +16,11 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Fonts, theme } from '@/constants/theme';
-import { resetForgotPassword, sendForgotPasswordOtp } from '@/services/auth-api';
+import { resetForgotPassword, sendForgotPasswordOtp, verifyForgotPasswordOtp } from '@/services/auth-api';
 import { type FormErrors, isSixDigitOtp, isValidEmail, required } from '@/utils/auth-validation';
 
 type ForgotField = 'email' | 'otp' | 'newPassword' | 'confirmPassword';
-type ForgotStep = 'email' | 'reset' | 'otp';
+type ForgotStep = 'email' | 'otp' | 'reset';
 type PasswordStrength = 'Weak' | 'Fair' | 'Good' | 'Strong';
 
 export default function ForgotPasswordScreen() {
@@ -123,12 +123,12 @@ export default function ForgotPasswordScreen() {
     if (isSubmitting) return;
     setRequestMessage(null);
     setErrors({});
-    if (step === 'otp') {
-      setStep('reset');
+    if (step === 'reset') {
+      setStep('otp');
       return;
     }
 
-    if (step === 'reset') {
+    if (step === 'otp') {
       setStep('email');
       return;
     }
@@ -158,7 +158,9 @@ export default function ForgotPasswordScreen() {
       try {
         const response = await sendForgotPasswordOtp(email);
         setOtp('');
-        setStep('reset');
+        setNewPassword('');
+        setConfirmPassword('');
+        setStep('otp');
         setRequestMessage(getResetCodeMessage(response));
       } catch (error) {
         setRequestMessage(error instanceof Error ? error.message : 'Unable to send reset code. Please try again.');
@@ -168,14 +170,21 @@ export default function ForgotPasswordScreen() {
       return;
     }
 
-    if (step === 'reset' && validateReset()) {
-      setStep('otp');
+    if (step === 'otp' && validateOtp()) {
+      setIsSubmitting(true);
+      try {
+        await verifyForgotPasswordOtp(email, otp);
+        setErrors({});
+        setStep('reset');
+      } catch (error) {
+        setErrors({ otp: error instanceof Error ? error.message : 'Unable to verify reset code. Please try again.' });
+      } finally {
+        setIsSubmitting(false);
+      }
       return;
     }
 
-    // The reset endpoint verifies the OTP and changes the password atomically.
-    // There is no separate password-reset OTP verification endpoint.
-    if (step === 'otp' && validateOtp()) {
+    if (step === 'reset' && validateReset()) {
       setIsSubmitting(true);
       try {
         await resetForgotPassword({
@@ -188,6 +197,7 @@ export default function ForgotPasswordScreen() {
         const message = error instanceof Error ? error.message : 'Unable to reset password. Please try again.';
         setRequestMessage(message);
         if (/invalid or expired reset code/i.test(message)) {
+          setStep('otp');
           setErrors({ otp: message });
         }
       } finally {
@@ -607,16 +617,16 @@ function getResetCodeMessage(response: { delivery?: string; message?: string }) 
 function getStepCopy(step: ForgotStep) {
   if (step === 'otp') {
     return {
-      action: 'Verify Code & Reset Password',
-      subtitle: 'Enter the 6-digit code from your email. We will verify it and save your new password together.',
+      action: 'Verify Code',
+      subtitle: 'Enter the 6-digit code sent to your email to continue.',
       title: 'One-Time PIN',
     };
   }
 
   if (step === 'reset') {
     return {
-      action: 'Next',
-      subtitle: 'Choose a new password, then confirm it with the code sent to your email.',
+      action: 'Reset Password',
+      subtitle: 'Choose and confirm your new password.',
       title: 'Reset password',
     };
   }
@@ -630,11 +640,11 @@ function getStepCopy(step: ForgotStep) {
 
 function getStepNumber(step: ForgotStep) {
   if (step === 'otp') {
-    return 3;
+    return 2;
   }
 
   if (step === 'reset') {
-    return 2;
+    return 3;
   }
 
   return 1;
@@ -650,10 +660,10 @@ function getActionLabel(step: ForgotStep, isSubmitting: boolean, fallback: strin
   }
 
   if (step === 'otp') {
-    return 'Verifying & Resetting...';
+    return 'Verifying Code...';
   }
 
-  return fallback;
+  return 'Resetting Password...';
 }
 
 function getPasswordRules(value: string) {

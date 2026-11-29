@@ -25,6 +25,7 @@ import visaLogo from '../../assets/images/payment/visa.png';
 import { AppPageHeader } from '@/components/app-page-header';
 import { formatPhp } from '@/constants/shop';
 import { Fonts, theme } from '@/constants/theme';
+import { ApiError } from '@/services/api-client';
 import { getAuthSession } from '@/services/auth-session';
 import { getOrderById, type CustomerOrder, type CustomerOrderItem } from '@/services/orders-api';
 import { isPayMongoOrderPaid } from '@/services/paymongo-confirmation';
@@ -41,6 +42,21 @@ const paymentLogos = {
   qrph: qrphLogo,
   visa: visaLogo,
 };
+
+function getFriendlyPaymentError(error: unknown) {
+  const message = error instanceof Error ? error.message : '';
+  const normalized = message.toLowerCase();
+  if (error instanceof ApiError && error.status === 0) return 'Check your internet connection, then try starting payment again.';
+  if (error instanceof ApiError && error.status === 401) return 'Your session has expired. Sign in again, then reopen this order to pay.';
+  if (normalized.includes('already paid')) return 'This order is already paid. Check My Orders for its latest status.';
+  if (normalized.includes('no longer available') || normalized.includes('expired')) return 'This payment window has expired. Return to your cart and place the order again.';
+  if (normalized.includes('paymongo') || normalized.includes('checkout url')) return 'We could not connect to secure payment. Please try again in a moment.';
+  if (error instanceof ApiError && error.status >= 500) return 'Payment service is temporarily unavailable. Please try again in a moment.';
+  if (error instanceof ApiError && error.status >= 400 && error.status < 500 && message && !normalized.includes('request failed with status')) {
+    return `${message} Return to checkout if you need to update the order.`;
+  }
+  return 'We could not start payment. Check your connection and order status, then try again.';
+}
 
 export default function PaymentScreen() {
   const insets = useSafeAreaInsets();
@@ -122,7 +138,7 @@ export default function PaymentScreen() {
         if (active) setOrder(nextOrder);
       })
       .catch((error) => {
-        if (active) setOrderError(error instanceof Error ? error.message : 'Unable to load this order.');
+        if (active) setOrderError(getFriendlyPaymentError(error));
       })
       .finally(() => {
         if (active) setIsLoadingOrder(false);
@@ -248,7 +264,7 @@ export default function PaymentScreen() {
         }
       }
     } catch (error) {
-      Alert.alert('Payment unavailable', error instanceof Error ? error.message : 'Unable to open PayMongo.');
+      Alert.alert('Payment unavailable', getFriendlyPaymentError(error));
     } finally {
       setIsProcessing(false);
     }
