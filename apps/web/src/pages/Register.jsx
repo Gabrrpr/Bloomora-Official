@@ -412,6 +412,13 @@ export default function Register({ onNavigate }) {
         first_name: form.firstName, last_name: form.lastName, email: form.email,
         phone_number: form.phone, username: form.username || undefined,
         password: form.password, address: addressStr,
+        address_details: {
+          label: "Home",
+          street: form.address.street || undefined,
+          city: form.address.city || undefined,
+          province: form.address.provinceId || undefined,
+          zip_code: form.address.zip_code || undefined,
+        },
         preferred_currency: form.preferred_currency
       })
 

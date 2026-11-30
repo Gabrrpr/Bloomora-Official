@@ -21,7 +21,8 @@ load_dotenv()
 from app.core.config import settings
 from app.core.database import get_db
 from app.models.user import User, RoleEnum
-from app.services.email_service import generate_otp, send_otp_email
+from app.models.address import Address
+from app.services.email_service import generate_otp, send_otp_email, send_password_reset_email
 from app.core.dependencies import get_current_user
 from pydantic import BaseModel, EmailStr, field_validator 
 from typing import Optional
@@ -196,6 +197,14 @@ class VerifyOTPRequest(BaseModel):
     email: EmailStr
     otp: str
 
+class RegisterAddressRequest(BaseModel):
+    street: Optional[str] = None
+    city: Optional[str] = None
+    province: Optional[str] = None
+    zip_code: Optional[str] = None
+    barangay: Optional[str] = None
+    label: str = "Home"
+
 class RegisterRequest(BaseModel):
     email: EmailStr
     first_name: str
@@ -204,6 +213,7 @@ class RegisterRequest(BaseModel):
     middle_name: Optional[str] = None
     phone_number: Optional[str] = None
     address: Optional[str] = None
+    address_details: Optional[RegisterAddressRequest] = None
     username: Optional[str] = None
     preferred_currency: Optional[str] = "PHP"
     
@@ -453,6 +463,27 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
         user.is_verified = True
         user.is_active = True
         user.role = RoleEnum.customer
+
+        # Registration previously stored only a flattened profile address. Keep
+        # that value for compatibility, but also create the structured address
+        # record used by checkout and delivery.
+        address_details = payload.address_details
+        if address_details and address_details.street and address_details.city and address_details.province:
+            existing_address = db.query(Address).filter(Address.user_id == user.id).first()
+            if not existing_address:
+                db.add(Address(
+                    id=uuid.uuid4(),
+                    user_id=user.id,
+                    label=address_details.label or "Home",
+                    recipient_name=f"{user.first_name} {user.last_name}".strip(),
+                    phone=user.phone_number or "",
+                    street=address_details.street,
+                    barangay=address_details.barangay,
+                    city=address_details.city,
+                    province=address_details.province,
+                    zip_code=address_details.zip_code,
+                    is_default=True,
+                ))
         
         db.commit()
         db.refresh(user)
@@ -493,7 +524,7 @@ def forgot_password_send_otp(request: Request, payload: SendOTPRequest, db: Sess
     user.otp_expires_at = expires_at
     db.commit()
 
-    sent, error = send_otp_email(payload.email, otp, first_name=user.first_name)
+    sent, error = send_password_reset_email(payload.email, otp, first_name=user.first_name)
     if not sent:
         print(f"Password reset OTP email delivery failed for {payload.email}: {_safe_email_delivery_log(error)}")
         if allow_dev_otp_fallback():

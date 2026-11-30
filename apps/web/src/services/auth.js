@@ -116,3 +116,16 @@ export async function resetPassword(email, otp, newPassword) {
   return response.json()
 }
 
+export async function verifyForgotPasswordOtp(email, otp) {
+  const response = await fetch(`${API_BASE}/auth/forgot-password/verify-otp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, otp })
+  })
+  if (!response.ok) {
+    const err = await response.json()
+    throw new Error(err.detail || 'Invalid or expired reset code')
+  }
+  return response.json()
+}
+

@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react"
 import FlowerPanel from "../components/FlowerPanel"
-import { sendForgotPasswordOtp, resetPassword } from "../services/auth"
+import { sendForgotPasswordOtp, verifyForgotPasswordOtp, resetPassword } from "../services/auth"
 import estingsLogo from "../assets/Estings.svg"
 import bgImg from "../assets/BG_LoginRegister.webp"
 
@@ -83,24 +83,30 @@ if (val && i < 5) document.getElementById(`fp-otp-${i + 1}`)?.focus()
     if (!email || !/\S+@\S+\.\S+/.test(email)) return setError("Enter a valid email address.")
     setLoading(true); setError("")
     try {
-      await sendForgotPasswordOtp(email)
+      const result = await sendForgotPasswordOtp(email)
+      if (result?.delivery === "dev_fallback") {
+        setError("Email delivery is unavailable in local development. Use the OTP printed in the backend terminal.")
+      }
       setStep(1)
     }
     catch (err) {
-      const message = err.message || "Failed to send OTP. Please try again."
-      if (/verification code right now|reset code right now|SMTP|sender address rejected|not owned by user|5\.7\.1|553/i.test(message)) {
-        setError("Email delivery is not available right now, but your OTP was generated. Use the code printed in the backend terminal.")
-        setStep(1)
-      } else {
-        setError(message)
-      }
+      setError(err.message || "We couldn't send the password reset email. Please try again.")
     }
     finally { setLoading(false) }
   }
 
-  const handleVerifyOtp = () => {
-if (otp.join("").length !== 6) return setError("Please enter the 6-digit OTP.")
-    setStep(2); setError("")
+  const handleVerifyOtp = async () => {
+    const code = otp.join("")
+    if (code.length !== 6) return setError("Please enter the 6-digit OTP.")
+    setLoading(true); setError("")
+    try {
+      await verifyForgotPasswordOtp(email, code)
+      setStep(2)
+    } catch (err) {
+      setError(err.message || "Invalid or expired reset code.")
+    } finally {
+      setLoading(false)
+    }
   }
 
   const handleResetPassword = async () => {

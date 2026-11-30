@@ -276,7 +276,13 @@ class PollinationsService:
                             body = e.response.text[:300] if e.response is not None else ""
                             status_code = e.response.status_code if e.response is not None else "unknown"
                             normalized_body = body.lower()
-                            if "budget too low" in normalized_body or "payment_required" in normalized_body:
+                            if (
+                                status_code == 402
+                                or "budget too low" in normalized_body
+                                or "payment_required" in normalized_body
+                                or "insufficient_balance" in normalized_body
+                                or "paid balance" in normalized_body
+                            ):
                                 budget_exhausted = True
                                 stop_retrying = True
                             if status_code == 429 or "queue full" in normalized_body or "too many requests" in normalized_body:

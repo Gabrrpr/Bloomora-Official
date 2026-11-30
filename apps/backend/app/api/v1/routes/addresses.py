@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from typing import List, Optional
 import requests
 import uuid
+import re
 
 from app.core.dependencies import get_db, get_current_user
 from app.models import User, Address
@@ -61,6 +62,40 @@ def list_addresses(
 ):
     """Get all addresses for the current user."""
     addresses = db.query(Address).filter(Address.user_id == current_user.id).order_by(Address.is_default.desc(), Address.created_at.desc()).all()
+
+    # Older accounts only have users.address, because registration used to
+    # save a flattened string instead of an Address record. Migrate that value
+    # lazily so checkout can immediately use it without asking the customer to
+    # re-enter their address.
+    if not addresses and current_user.address:
+        parts = [part.strip() for part in current_user.address.split(",") if part.strip()]
+        street = parts[0] if parts else current_user.address.strip()
+        city = parts[1] if len(parts) > 1 else ""
+        province = parts[2] if len(parts) > 2 else ""
+        zip_code = None
+        if province:
+            zip_match = re.search(r"\b\d{4,6}\b\s*$", province)
+            if zip_match:
+                zip_code = zip_match.group(0)
+                province = province[:zip_match.start()].strip()
+        if street and city and province:
+            migrated = Address(
+                id=uuid.uuid4(),
+                user_id=current_user.id,
+                label="Home",
+                recipient_name=f"{current_user.first_name} {current_user.last_name}".strip(),
+                phone=current_user.phone_number or "",
+                street=street,
+                city=city,
+                province=province,
+                zip_code=zip_code,
+                is_default=True,
+            )
+            db.add(migrated)
+            db.commit()
+            db.refresh(migrated)
+            addresses = [migrated]
+
     return {"addresses": [serialize_address(a) for a in addresses]}
 
 

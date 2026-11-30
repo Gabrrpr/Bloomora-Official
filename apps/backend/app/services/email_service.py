@@ -175,6 +175,37 @@ def send_otp_email(to_email: str, otp: str, first_name: str = None):
     return _send_email_via_hostinger(to_email, subject, html)
 
 
+def send_password_reset_email(to_email: str, otp: str, first_name: str = None):
+    greeting = f"Hi {first_name}!" if first_name else "Hi there!"
+    html = f"""
+    <!DOCTYPE html>
+    <html lang="en">
+      <body style="margin:0;padding:32px;background:#f7f4ee;font-family:Arial,Helvetica,sans-serif;color:#24352a;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+          <tr><td align="center">
+            <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="max-width:560px;width:100%;background:#fff;border:1px solid #e8e4da;border-radius:20px;overflow:hidden;">
+              <tr><td style="padding:30px 36px;background:#f1f7ee;border-bottom:1px solid #e2ecd9;">
+                <p style="margin:0;color:#2E8B34;font-size:13px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;">Esting's account security</p>
+                <h1 style="margin:12px 0 0;color:#24352a;font-size:28px;line-height:1.2;">Reset your password</h1>
+              </td></tr>
+              <tr><td style="padding:30px 36px 10px;">
+                <p style="margin:0 0 18px;color:#5f6f63;font-size:15px;line-height:1.7;">{greeting} We received a request to change the password for your Esting's account.</p>
+                <p style="margin:0 0 10px;color:#8b7650;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;text-align:center;">Your password reset code</p>
+                <p style="margin:0;padding:22px 16px;background:#fffaf0;border:1px solid #eadfbe;border-radius:16px;color:#2E8B34;font-size:36px;font-weight:700;letter-spacing:10px;text-align:center;font-family:'Courier New',Courier,monospace;">{otp}</p>
+                <p style="margin:14px 0 0;color:#8b7650;font-size:12px;text-align:center;">This code expires in 10 minutes.</p>
+              </td></tr>
+              <tr><td style="padding:24px 36px 32px;">
+                <p style="margin:0;color:#7b887d;font-size:13px;line-height:1.6;">If you did not request a password change, ignore this email and contact Esting's support. Your password will not change unless this code is verified.</p>
+              </td></tr>
+            </table>
+          </td></tr>
+        </table>
+      </body>
+    </html>
+    """
+    return _send_email_via_hostinger(to_email, "Esting's password reset code", html)
+
+
 def send_staff_confirm_email(to_email: str, first_name: str, verify_url: str):
     print(f"\n{'='*60}")
     print(f"🔔 [DEV MODE] STAFF ACTIVATION LINK FOR: {to_email}")
