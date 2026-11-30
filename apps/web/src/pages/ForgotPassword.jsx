@@ -60,6 +60,15 @@ const [otp, setOtp] = useState(["", "", "", "", "", ""])
   const strengthColor = ["", "bg-red-400", "bg-orange-400", "bg-yellow-400", "bg-green-600"][passScore]
 
   const handleOtpChange = (i, val) => {
+    if (val.length > 1) {
+      const digits = val.replace(/\D/g, "").slice(0, 6)
+      if (!digits) return
+      const next = Array(6).fill("")
+      digits.split("").forEach((digit, index) => { next[index] = digit })
+      setOtp(next)
+      document.getElementById(`fp-otp-${Math.min(digits.length, 6) - 1}`)?.focus()
+      return
+    }
     if (!/^\d?$/.test(val)) return
     const next = [...otp]; next[i] = val; setOtp(next)
 if (val && i < 5) document.getElementById(`fp-otp-${i + 1}`)?.focus()
@@ -84,6 +93,7 @@ if (val && i < 5) document.getElementById(`fp-otp-${i + 1}`)?.focus()
     setLoading(true); setError("")
     try {
       const result = await sendForgotPasswordOtp(email)
+      setOtp(["", "", "", "", "", ""])
       if (result?.delivery === "dev_fallback") {
         setError("Email delivery is unavailable in local development. Use the OTP printed in the backend terminal.")
       }

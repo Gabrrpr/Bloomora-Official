@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from datetime import datetime, timedelta, timezone
 from dotenv import load_dotenv
@@ -505,10 +506,11 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
 @router.post("/forgot-password/send-otp")
 @limiter.limit("3/minute")
 def forgot_password_send_otp(request: Request, payload: SendOTPRequest, db: Session = Depends(get_db)):
-    if is_disposable_email(payload.email):
+    email = str(payload.email).strip().lower()
+    if is_disposable_email(email):
         raise HTTPException(status_code=400, detail=TEMP_EMAIL_MESSAGE)
 
-    user = db.query(User).filter(User.email == payload.email).first()
+    user = db.query(User).filter(func.lower(User.email) == email).first()
     generic_response = {
         "status": "success",
         "message": "If an account exists for this email, a reset code has been sent.",
@@ -519,16 +521,16 @@ def forgot_password_send_otp(request: Request, payload: SendOTPRequest, db: Sess
 
     otp = generate_otp()
     expires_at = datetime.now(timezone.utc) + timedelta(minutes=10)
-    log_dev_otp("password reset", payload.email, otp)
+    log_dev_otp("password reset", email, otp)
     user.otp_code = otp
     user.otp_expires_at = expires_at
     db.commit()
 
-    sent, error = send_password_reset_email(payload.email, otp, first_name=user.first_name)
+    sent, error = send_password_reset_email(email, otp, first_name=user.first_name)
     if not sent:
-        print(f"Password reset OTP email delivery failed for {payload.email}: {_safe_email_delivery_log(error)}")
+        print(f"Password reset OTP email delivery failed for {email}: {_safe_email_delivery_log(error)}")
         if allow_dev_otp_fallback():
-            print(f"[DEV OTP FALLBACK] Email delivery failed, but reset OTP remains valid for {payload.email}: {otp}")
+            print(f"[DEV OTP FALLBACK] Email delivery failed, but reset OTP remains valid for {email}: {otp}")
             return {
                 **generic_response,
                 "delivery": "dev_fallback",
@@ -542,8 +544,10 @@ def forgot_password_send_otp(request: Request, payload: SendOTPRequest, db: Sess
 
 
 def validate_password_reset_otp(email: str, otp: str, db: Session):
-    user = db.query(User).filter(User.email == email).first()
-    if not user or not user.is_verified or not re.fullmatch(r"\d{6}", otp) or user.otp_code != otp:
+    normalized_email = str(email).strip().lower()
+    normalized_otp = str(otp).strip()
+    user = db.query(User).filter(func.lower(User.email) == normalized_email).first()
+    if not user or not user.is_verified or not re.fullmatch(r"\d{6}", normalized_otp) or user.otp_code != normalized_otp:
         raise HTTPException(status_code=400, detail="Invalid or expired reset code.")
     if not user.otp_expires_at or user.otp_expires_at < datetime.now(timezone.utc):
         raise HTTPException(status_code=400, detail="Invalid or expired reset code.")
