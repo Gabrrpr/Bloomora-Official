@@ -205,6 +205,7 @@ function AdminCampaignsModal({ mode, campaign, onClose, onSaved, allProducts, is
       is_active: !!form.is_active,
       discount_type: Number(form.discount_value || 0) > 0 ? form.discount_type : null,
       discount_value: Number(form.discount_value || 0) > 0 ? Number(form.discount_value) : null,
+      product_ids: selectedProductIds,
     }
     try {
       if (mode === "create") {

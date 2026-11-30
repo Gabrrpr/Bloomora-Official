@@ -113,6 +113,21 @@ def create_campaign(
         eligible_category=payload.eligible_category.strip().lower() if discount_type == "bundle_percent" and payload.eligible_category else None,
         branches=_normalize_branches(payload.branches),
     )
+    if payload.product_ids:
+        products = (
+            db.query(Product)
+            .filter(
+                Product.id.in_(payload.product_ids),
+                Product.is_visible.is_(True),
+                Product.status == ProductStatusEnum.active,
+                Product.is_customization_material.is_(False),
+            )
+            .all()
+        )
+        products = [product for product in products if not is_customization_material_product(product)]
+        if len(products) != len(set(payload.product_ids)):
+            raise HTTPException(status_code=400, detail="Promotions can only include active customer-visible products, not raw materials.")
+        campaign.products = products
     db.add(campaign)
     db.commit()
     db.refresh(campaign)
@@ -152,6 +167,23 @@ def update_campaign(
         campaign.eligible_category = payload.eligible_category.strip().lower() if payload.eligible_category else None
     if "branches" in fields_set:
         campaign.branches = _normalize_branches(payload.branches)
+    if "product_ids" in fields_set:
+        product_ids = payload.product_ids or []
+        products = (
+            db.query(Product)
+            .filter(
+                Product.id.in_(product_ids),
+                Product.is_visible.is_(True),
+                Product.status == ProductStatusEnum.active,
+                Product.is_customization_material.is_(False),
+            )
+            .all()
+            if product_ids else []
+        )
+        products = [product for product in products if not is_customization_material_product(product)]
+        if len(products) != len(set(product_ids)):
+            raise HTTPException(status_code=400, detail="Promotions can only include active customer-visible products, not raw materials.")
+        campaign.products = products
     if campaign.discount_type == "bundle_percent" and (
         not campaign.minimum_quantity or (not campaign.eligible_category and not campaign.products)
     ):

@@ -73,12 +73,23 @@ export default function Home({ onNavigate, isCustomizationEnabled }) {
 
   const [previewProduct, setPreviewProduct] = useState(null)
   const [flashSales, setFlashSales] = useState([])
+  const [wishlist, setWishlist] = useState([])
 
   useEffect(() => {
     api.get(`/products/flash-sales?branch=${encodeURIComponent(branch)}`)
       .then(data => setFlashSales(data))
       .catch(err => console.error("Error loading flash sales", err))
   }, [branch])
+
+  useEffect(() => {
+    if (!localStorage.getItem("access_token")) return
+    api.getWishlist()
+      .then(data => {
+        const list = Array.isArray(data) ? data : (data?.wishlist || [])
+        setWishlist(list.map(item => String(typeof item === "string" ? item : item?.id)).filter(Boolean))
+      })
+      .catch(err => console.error("Failed to load wishlist", err))
+  }, [])
 
   const branchFlashSales = flashSales.filter(product =>
     product.branches?.includes(branch)
@@ -91,7 +102,22 @@ export default function Home({ onNavigate, isCustomizationEnabled }) {
     .filter(d => !isNaN(d) && d > new Date())
     .sort((a, b) => a - b)[0] || null
 
-  const toggleWishlist = (id) => console.log("Toggle wishlist", id)
+  const toggleWishlist = async (id) => {
+    const productId = String(id)
+    if (!localStorage.getItem("access_token")) {
+      onNavigate("login")
+      return
+    }
+    try {
+      const response = await api.toggleWishlist(productId)
+      if (Array.isArray(response?.wishlist)) setWishlist(response.wishlist.map(String))
+      else setWishlist(previous => response?.action === "removed"
+        ? previous.filter(item => item !== productId)
+        : previous.includes(productId) ? previous : [...previous, productId])
+    } catch (err) {
+      console.error("Failed to update wishlist", err)
+    }
+  }
 
   // Handles category-aware navigation from featured sections.
   // Format: "shop:bouquet", "shop:vase", "shop:funeral", etc.
@@ -159,7 +185,7 @@ export default function Home({ onNavigate, isCustomizationEnabled }) {
                   <div key={product.id} className="min-w-0">
                     <GridCard
                       product={product}
-                      wishlist={[]}
+                      wishlist={wishlist}
                       toggleWishlist={toggleWishlist}
                       onPreview={setPreviewProduct}
                     />
@@ -175,7 +201,7 @@ export default function Home({ onNavigate, isCustomizationEnabled }) {
         <RecommendedProducts
           onPreview={setPreviewProduct}
           toggleWishlist={toggleWishlist}
-          wishlist={[]}
+          wishlist={wishlist}
         />
       </section>
 

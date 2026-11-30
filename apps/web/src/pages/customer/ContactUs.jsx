@@ -16,13 +16,13 @@ const CONTACT_INFO = {
     address:"1605 Laon-Laan Corner Dos Castillas Street, Sampaloc, Manila",
     phone:"+63 918 902 2401",
     email:"estings_manila@yahoo.com",
-    hours:"9:00 AM – 9:00 PM daily",
+    hours:"Mon – Sat · 9:00 AM – 9:00 PM",
   },
   pampanga: {
     address:"McArthur Hi-way, Dolores, City of San Fernando, Pampanga C-2000",
     phone:"+63 045 961 5378",
     email:"estings_pampanga@yahoo.com",
-    hours:"7:30 AM – 5:00 PM daily",
+    hours:"Mon – Sat · 7:30 AM – 5:00 PM",
   },
 }
 
@@ -112,7 +112,7 @@ export default function ContactUs({ onNavigate }) {
               { icon:<IconPin/>,   label:"Visit Us",    value:info.address },
               { icon:<IconPhone/>, label:"Call Us",     value:info.phone,  sub:info.hours,                  href:`tel:${info.phone.replace(/\s/g,"")}` },
               { icon:<IconMail/>,  label:"Email Us",    value:info.email,  sub:"We reply within 24 hours",  href:`mailto:${info.email}` },
-              { icon:<IconClock/>, label:"Store Hours", value:info.hours,  sub:"Open daily including holidays" },
+              { icon:<IconClock/>, label:"Store Hours", value:info.hours,  sub:"Closed Sundays and holidays" },
             ].map(({ icon, label, value, sub, href }) => (
               <div key={label} className="rounded-2xl p-5 flex items-start gap-4 transition-all duration-200 hover:shadow-md"
                 style={{ backgroundColor: cardBg, border:`1.5px solid ${cardBdr}` }}>

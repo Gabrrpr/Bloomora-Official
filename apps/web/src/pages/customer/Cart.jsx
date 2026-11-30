@@ -54,9 +54,9 @@ export default function Cart({ onNavigate, cartCount, setCartCount }) {
       const uncheckedItems = nextItems.map(item => ({ ...item, checked: false }))
       setItems(uncheckedItems)
       setCartCount(getCartCount(uncheckedItems))
-      if (nextItems.some(item => item.checked)) {
-        setCart(uncheckedItems).catch(error => console.error("Failed to reset cart selection:", error))
-      }
+      // Selection is page-local UI state. Do not replace the server cart while
+      // entering the page; a stale navigation response could overwrite items
+      // added in another tab or component.
     }).catch(error => console.error("Failed to load cart:", error))
     return () => { active = false }
   }, [setCartCount])

@@ -34,7 +34,6 @@ export const api = {
     const url = `${API_BASE}${endpoint}`;
 
     const headers = {
-      'X-Client-Platform': 'web',
       ...(token && { Authorization: `Bearer ${token}` }),
       ...options.headers,
     };
@@ -363,13 +362,11 @@ export const api = {
 
   // ── Customization ───────────────────────────────────────────────────────
   async getAiUsage() {
-    const usage = await api.get('/customization/ai-usage');
-    return { ...usage, unlimited: true };
+    return api.get('/customization/ai-usage');
   },
 
   async checkAndGenerate(data) {
-    const result = await api.post('/customization/check-and-generate', data);
-    return { ...result, unlimited_generations: true };
+    return api.post('/customization/check-and-generate', data);
   },
 
   generateCardMessage: async (cardState) => {

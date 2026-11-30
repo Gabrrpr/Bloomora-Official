@@ -15,6 +15,7 @@ class CampaignCreateRequest(BaseModel):
     minimum_quantity: Optional[int] = Field(None, ge=1)
     eligible_category: Optional[str] = Field(None, min_length=1, max_length=100)
     branches: List[str] = Field(default_factory=lambda: ["all"])
+    product_ids: List[UUID] = Field(default_factory=list)
 
 
 class CampaignUpdateRequest(BaseModel):
@@ -28,6 +29,7 @@ class CampaignUpdateRequest(BaseModel):
     minimum_quantity: Optional[int] = Field(None, ge=1)
     eligible_category: Optional[str] = Field(None, min_length=1, max_length=100)
     branches: Optional[List[str]] = None
+    product_ids: Optional[List[UUID]] = None
     
 class CampaignProductsRequest(BaseModel):
     product_ids: List[UUID]

@@ -4,7 +4,7 @@ import { useTheme } from "../../context/ThemeContext"
 import Footer from "../../components/Footer.jsx"
 import DeliveryRouteMap from "../../components/delivery/DeliveryRouteMap.jsx"
 
-const TABS = ["All", "Pending", "Confirmed", "Preparing", "Ready for Pickup", "Out for Delivery", "Delivered", "Completed", "Cancelled"]
+const TABS = ["All", "Pending", "Paid", "Confirmed", "Preparing", "Ready for Pickup", "Out for Delivery", "Delivered", "Completed", "Cancelled"]
 const ORDERS_PAGE_SIZE = 8
 
 const STATUS_META = {
@@ -15,7 +15,7 @@ const STATUS_META = {
   ready_for_pickup: { color: "#5A3B9E", bg: "#F0EBF8", label: "Ready for Pickup" },
   pending:          { color: "#8A6020", bg: "#FDF4E3", label: "Pending" },
   pending_payment:  { color: "#8A6020", bg: "#FDF4E3", label: "Pending" },
-  paid:             { color: "#8A6020", bg: "#FDF4E3", label: "Pending" },
+  paid:             { color: "#166534", bg: "#DCFCE7", label: "Paid" },
   processing:       { color: "#185FA5", bg: "#E8F0FA", label: "Preparing" },
   out_for_delivery: { color: "#7A3B1E", bg: "#FAEAE4", label: "Out for Delivery" },
   cancelled:        { color: "#7A2020", bg: "#FAE8E8", label: "Cancelled" },

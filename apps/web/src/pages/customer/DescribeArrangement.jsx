@@ -67,7 +67,7 @@ const MATERIAL_CATEGORIES = [
   { key: "flower", label: "Flowers" },
   { key: "vase", label: "Vases" },
   { key: "wrapping", label: "Wrappings" },
-  { key: "accessory", label: "Accessories" },
+  { key: "accessory", label: "Ribbons & accessories" },
 ]
 
 // ── Flower petal loader (matches the admin pages for a coherent loading look) ──
@@ -182,7 +182,7 @@ export default function DescribeArrangement({ onNavigate }) {
         const [toggleRes, productsRes, usageRes] = await Promise.all([
           api.isCustomizationEnabled().catch(() => ({ enabled: true })),
           api.getCustomizationProducts(),
-          api.getAiUsage().catch(() => ({ remaining: 5, limit: 5, unlimited: true })),
+          api.getAiUsage().catch(() => ({ remaining: 5, limit: 5 })),
         ])
         setCustomizationEnabled(toggleRes.enabled)
         
@@ -241,7 +241,11 @@ export default function DescribeArrangement({ onNavigate }) {
   }, [prompt, promptFocused])
 
   const getProductsByCategory = (category) => products.filter(p => {
-    if (p.category !== category || p.status === "inactive") return false;
+    const productCategory = String(p.category || "").trim().toLowerCase()
+    const matchesCategory = category === "accessory"
+      ? ["accessory", "accessories", "ribbon", "ribbons"].includes(productCategory)
+      : productCategory === category
+    if (!matchesCategory || p.status === "inactive") return false;
     const inBranch = p.branches?.includes(currentBranch) || !p.branches || p.branches.length === 0;
     return inBranch;
   });
@@ -327,7 +331,24 @@ export default function DescribeArrangement({ onNavigate }) {
   const normalizeGeneratedResult = (data) => {
     if (!data?.price_breakdown?.items) return data
 
-    const pricedItems = data.price_breakdown.items.map(item => {
+    const breakdownItems = [...data.price_breakdown.items]
+    const selectedRibbon = selectedMaterials.accessory
+      ? products.find(product => String(product.id) === String(selectedMaterials.accessory))
+      : null
+    if (selectedRibbon && !breakdownItems.some(item => String(item.product_id) === String(selectedRibbon.id))) {
+      const ribbonPrice = getProductPrice(selectedRibbon.id)
+      breakdownItems.push({
+        material_type: "Finishing Accessory",
+        product_id: selectedRibbon.id,
+        product_name: selectedRibbon.name,
+        image_url: selectedRibbon.image_url,
+        unit_price: ribbonPrice,
+        quantity: 1,
+        subtotal: ribbonPrice,
+      })
+    }
+
+    const pricedItems = breakdownItems.map(item => {
       const dbPrice = getProductPrice(item.product_id)
       const qty = Math.max(1, Number(item.quantity) || 1)
       const unitPrice = dbPrice > 0 ? dbPrice : Number(item.unit_price) || 0
@@ -901,13 +922,13 @@ export default function DescribeArrangement({ onNavigate }) {
                 )}
               </div>
 
-              {aiUsage && !aiUsage.unlimited && aiUsage.remaining === 0 && (
+              {aiUsage && aiUsage.remaining === 0 && (
                 <div className="mt-4 px-4 py-3 rounded-xl text-sm"
                   style={{ backgroundColor: isDark ? "rgba(239,68,68,0.12)" : "#fef2f2", border: `1px solid ${isDark ? "rgba(239,68,68,0.3)" : "#fee2e2"}`, color: isDark ? "#fca5a5" : "#dc2626" }}>
                   You have reached your daily limit of {aiUsage.limit} AI generations. Please try again tomorrow.
                 </div>
               )}
-              {aiUsage && !aiUsage.unlimited && aiUsage.remaining > 0 && aiUsage.remaining <= 2 && (
+              {aiUsage && aiUsage.remaining > 0 && aiUsage.remaining <= 2 && (
                 <div className="mt-4 px-4 py-3 rounded-xl text-sm"
                   style={{ backgroundColor: isDark ? "rgba(245,158,11,0.12)" : "#fffbeb", border: `1px solid ${isDark ? "rgba(245,158,11,0.3)" : "#fef3c7"}`, color: isDark ? "#fcd34d" : "#b45309" }}>
                   You have {aiUsage.remaining} AI generation{aiUsage.remaining !== 1 ? "s" : ""} left today.
@@ -920,16 +941,16 @@ export default function DescribeArrangement({ onNavigate }) {
                     <path d="M12 2a10 10 0 100 20A10 10 0 0012 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" />
                   </svg>
                   {aiUsage ? (
-                    <span>{aiUsage.unlimited ? "Unlimited AI generations" : `${aiUsage.remaining} / ${aiUsage.limit} AI generations left today`}</span>
+                    <span>{aiUsage.remaining} / {aiUsage.limit} AI generations left today</span>
                   ) : (
                     <span>Loading AI usage...</span>
                   )}
                 </div>
                 <button
                   onClick={() => handleGenerate()}
-                  disabled={!customizationEnabled || !prompt.trim() || loading || (!aiUsage?.unlimited && aiUsage?.remaining === 0)}
+                  disabled={!customizationEnabled || !prompt.trim() || loading || aiUsage?.remaining === 0}
                   className="flex items-center justify-center gap-2 px-7 py-3.5 text-base font-bold text-white rounded-2xl transition-all hover:brightness-105 active:scale-[0.98] disabled:opacity-50 whitespace-nowrap"
-                  style={{ background: customizationEnabled && prompt.trim() && (aiUsage?.unlimited || aiUsage?.remaining !== 0) ? "linear-gradient(135deg, #e879a0, #f43f5e)" : (isDark ? "#475569" : "#d1d5db") }}
+                  style={{ background: customizationEnabled && prompt.trim() && aiUsage?.remaining !== 0 ? "linear-gradient(135deg, #e879a0, #f43f5e)" : (isDark ? "#475569" : "#d1d5db") }}
                 >
                   {loading ? (
                     <>
@@ -1479,7 +1500,7 @@ export default function DescribeArrangement({ onNavigate }) {
                         <button
                           type="button"
                           onClick={handleRegenerateFromEdits}
-                          disabled={loading || !prompt.trim() || (!aiUsage?.unlimited && aiUsage?.remaining === 0)}
+                          disabled={loading || !prompt.trim() || aiUsage?.remaining === 0}
                           className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold text-white rounded-lg transition-all hover:brightness-110 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed"
                           style={{ background: `linear-gradient(135deg, ${DG}, ${G})` }}
                         >
@@ -1498,7 +1519,7 @@ export default function DescribeArrangement({ onNavigate }) {
                       { label: "Availability", value: "In stock" },
                       { label: "Popularity", value: "Top pick" },
                       { label: "Maintenance", value: "Easy care" },
-                      { label: "AI uses left", value: result.unlimited_generations ? "Unlimited" : `${result.remaining_generations} today` },
+                      { label: "AI uses left", value: `${result.remaining_generations} today` },
                     ].map(({ label, value }) => (
                       <div key={label} className="flex flex-col items-center py-2.5 px-2 rounded-xl border text-center"
                         style={{ borderColor: tileBdr, backgroundColor: subtleBoxBg }}>

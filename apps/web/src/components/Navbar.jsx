@@ -502,6 +502,10 @@ function CartDropdown({ cartCount, onNavigate, navBottom }) {
       window.removeEventListener("bloomora:cart-updated", update);
     };
   }, []);
+  // The parent count can lag behind the cart request. Derive the dropdown's
+  // visible state from the items it actually loaded so a stale 0 cannot show
+  // an empty-cart message while still rendering a non-zero subtotal.
+  const loadedCartCount = getCartCount(cartItems);
   const subtotal = cartItems.reduce((s, i) => s + Number(i.totalPrice ?? i.price ?? 0)*(i.qty||1), 0);
   const bg  = isDark ? "#1a2332" : "white";
   const bdr = isDark ? "#2d3748" : "#e5e7eb";
@@ -537,9 +541,9 @@ function CartDropdown({ cartCount, onNavigate, navBottom }) {
       `}</style>
       <div className="flex items-center justify-between px-4 py-3" style={{ borderBottom:`1px solid ${bdr}` }}>
         <span className="text-sm font-semibold" style={{ color:textPrimary }}>Your Cart</span>
-        <span className="text-xs font-bold px-2 py-0.5 rounded-full text-white" style={{ backgroundColor:cartCount>0?"#e11d48":"#9ca3af" }}>{cartCount}</span>
+        <span className="text-xs font-bold px-2 py-0.5 rounded-full text-white" style={{ backgroundColor:loadedCartCount>0?"#e11d48":"#9ca3af" }}>{loadedCartCount}</span>
       </div>
-      {cartCount===0?(
+      {loadedCartCount===0?(
         <div className="px-4 py-8 text-center">
           <div className="w-11 h-11 rounded-full flex items-center justify-center mx-auto mb-3" style={{ backgroundColor: isDark?"#1e293b":"#f3f4f6" }}>
             <svg className="w-5 h-5" style={{ color:textSecondary }} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="1.5"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 10.5V6a3.75 3.75 0 10-7.5 0v4.5m11.356-1.993 1.263 12c.07.665-.45 1.243-1.119 1.243H4.25a1.125 1.125 0 01-1.12-1.243l1.264-12A1.125 1.125 0 015.513 7.5h12.974c.576 0 1.059.435 1.119 1.007Z"/></svg>
@@ -907,6 +911,7 @@ export default function Navbar({ cartCount: propCartCount, onNavigate, isCustomi
     },
     { label: "About Us", page: "about" },
     { label: "Contact Us", page: "contact" },
+    { label: "Wishlist", page: "wishlist" },
     { label: "Help Center", page: null, dropdown: [{ label: "FAQs", page: "faq" }, { label: "Track My Order", page: "orders" }, { label: "Ordering & Fulfillment", page: "ordering-fulfillment" }, { label: "World Clock", page: "world-clock" }] },
   ];
 
