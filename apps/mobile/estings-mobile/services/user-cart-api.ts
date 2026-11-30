@@ -60,6 +60,7 @@ function mapProduct(product: BackendProduct): Product {
   return {
     categoryId: `cat-${category.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
     categoryName: toTitleCase(category),
+    catalogCategory: category,
     description: product.description || undefined,
     id: product.id,
     imageUrl: /^https?:\/\//i.test(product.image_url?.trim() || '')

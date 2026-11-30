@@ -1,8 +1,9 @@
+import { showAppToast } from '@/components/app-toast';
 import { useIsFocused } from '@react-navigation/native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { ArrowRight, Shuffle, Sparkles } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Image, Platform, Pressable, StyleSheet, Text, ToastAndroid, useWindowDimensions, View } from 'react-native';
+import { Image, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, {
   Extrapolation, interpolate, useAnimatedRef, useAnimatedStyle, useReducedMotion, useScrollViewOffset,
 } from 'react-native-reanimated';
@@ -169,12 +170,7 @@ export default function GenerateScreen() {
 function showSignInToast() {
   const message = 'Please log in to create your custom arrangement.';
 
-  if (Platform.OS === 'android') {
-    ToastAndroid.show(message, ToastAndroid.SHORT);
-    return;
-  }
-
-  Alert.alert('Log in to create', message);
+  showAppToast(message);
 }
 
 const styles = StyleSheet.create({

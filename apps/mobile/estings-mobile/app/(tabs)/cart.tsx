@@ -1,3 +1,4 @@
+import { isAiArrangementCartItem, regularProductIds, hydrateCartItemsFromInventory } from '@/utils/cart-inventory';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
 import { ArrowRight, Check, ChevronRight, ChevronUp, Flower2, Minus, Plus, ShoppingBag, Sparkles, Trash2 } from 'lucide-react-native';
@@ -26,9 +27,9 @@ import { Fonts, theme } from '@/constants/theme';
 import { ApiError } from '@/services/api-client';
 import { clearAuthSession, getAuthSession, type AuthSession } from '@/services/auth-session';
 import {
+  getCachedCartItems,
   getCartItems,
   removeCartItem,
-  setCartItems as persistCartItems,
   updateCartItemQuantity,
 } from '@/services/cart-storage';
 import { shopApi } from '@/services/shop-api';
@@ -48,6 +49,7 @@ type CartListRow =
   | { id: 'guest'; type: 'guest' }
   | { id: 'voucher'; type: 'voucher' }
   | { id: 'summary'; type: 'summary' }
+  | { id: 'recommendation-status'; type: 'recommendation-status' }
   | { id: 'recommendation-title'; type: 'recommendation-title' }
   | { id: 'recommendation-skeleton'; type: 'recommendation-skeleton' }
   | { id: string; index: number; item: CartItem; type: 'cart-item' }
@@ -60,8 +62,14 @@ export default function CartScreen() {
   const brandHeaderLayout = getAppBrandHeaderLayout(width, height, insets.top);
   const headerHeight = brandHeaderLayout.top + brandHeaderLayout.height;
   const recommendationSeed = useRef(createRecommendationSeed()).current;
-  const [cartItems, setCartItems] = useState<CartItem[]>([]);
-  const [hasRequestedRecommendations, setHasRequestedRecommendations] = useState(true);
+  const [storedCartItems, setCartItems] = useState<CartItem[]>([]);
+  const [removingIds, setRemovingIds] = useState<ReadonlySet<string>>(new Set());
+  const removalQueue = useRef(Promise.resolve());
+  const cartItems = useMemo(() => storedCartItems.filter(item => !removingIds.has(item.product.id)), [storedCartItems, removingIds]);
+  const [recommendationAttempt, setRecommendationAttempt] = useState(0);
+  const [recommendationFailed, setRecommendationFailed] = useState(false);
+  const categoryKey = JSON.stringify([...new Set(cartItems.map(item => item.product.catalogCategory || item.product.categoryName || item.product.tag))].sort());
+  const cartProductKey = JSON.stringify(cartItems.map(item => item.product.id).sort());
   const [recommendedProducts, setRecommendedProducts] = useState<Product[]>([]);
   const [selectedProductIds, setSelectedProductIds] = useState<ReadonlySet<string>>(() => new Set());
   const [session, setSession] = useState<AuthSession | null>(null);
@@ -69,7 +77,9 @@ export default function CartScreen() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [isRecommendationLoading, setIsRecommendationLoading] = useState(false);
-  const [catalogProducts, setCatalogProducts] = useState<Product[]>([]);
+  const cartRevision = useRef(0);
+  const selectionOwner = useRef<string | null>(null);
+  const previousIds = useRef(new Set<string>());
   const [branch, setBranch] = useState<StoreBranch>('manila');
   const [voucherCode, setVoucherCode] = useState('');
   const [appliedVoucher, setAppliedVoucher] = useState<AppliedVoucher | null>(null);
@@ -93,7 +103,7 @@ export default function CartScreen() {
   );
   const isSignedIn = Boolean(session);
   const isAllSelected = cartItems.length > 0 && selectedProductIds.size === cartItems.length;
-  const productsForRecommendations = recommendedProducts.length > 0 ? recommendedProducts : catalogProducts;
+  const productsForRecommendations = recommendedProducts;
   const rankedRecommendations = useMemo(
     () =>
       buildCartProductRecommendations({
@@ -141,50 +151,45 @@ export default function CartScreen() {
   }, [branch, selectedCartItems, selectedItemsQuoteSignature]);
 
   const loadCart = useCallback(async (showLoading = true, forceRefresh = true) => {
-    if (showLoading) {
-      setIsLoading(true);
-    }
-
+    const revision = ++cartRevision.current;
+    const current = () => revision === cartRevision.current;
+    if (showLoading) setIsLoading(true);
     try {
-      const selectedBranch = await getStoreBranch();
+      const [selectedBranch, auth] = await Promise.all([getStoreBranch(), getAuthSession()]);
+      if (!current()) return;
       setBranch(selectedBranch);
-      const storedItems = await getCartItems({ forceRefresh });
-
-      setCartItems(storedItems);
-      setSelectedProductIds(new Set(storedItems.map((item) => item.product.id)));
-
-      const catalog = await shopApi.getCatalog({ branch: selectedBranch });
-      const liveProducts = catalog.products;
-      setCatalogProducts(liveProducts);
-      const nextItems = hydrateCartItemsFromInventory(storedItems, liveProducts);
-
-      if (!areCartItemsEquivalent(storedItems, nextItems)) {
-        await persistCartItems(nextItems);
+      setSession(auth);
+      const owner = auth?.user.id ?? 'guest';
+      if (selectionOwner.current !== owner) {
+        selectionOwner.current = owner;
+        previousIds.current = new Set();
+        setCartItems([]);
+        setSelectedProductIds(new Set());
       }
-
-      setCartItems(nextItems);
-      setSelectedProductIds(new Set(nextItems.map((item) => item.product.id)));
-    } catch (error) {
-      console.warn('Failed to load cart items.', error);
-      try {
-        const fallbackItems = await getCartItems({ forceRefresh: false });
-
-        setCartItems(fallbackItems);
-        setSelectedProductIds(new Set(fallbackItems.map((item) => item.product.id)));
-      } catch (fallbackError) {
-        console.warn('Failed to load local cart items.', fallbackError);
-      }
-    } finally {
-      if (showLoading) {
+      function display(items: CartItem[]) {
+        const known = previousIds.current;
+        const ids = items.map(item => item.product.id);
+        previousIds.current = new Set(ids);
+        setSelectedProductIds(selected => new Set(ids.filter(id => selected.has(id) || !known.has(id))));
+        setCartItems(items);
         setIsLoading(false);
       }
-    }
-
-    try {
-      setSession(await getAuthSession());
+      const cached = auth && getCachedCartItems(auth.user.id);
+      if (cached) display(cached);
+      const items = await getCartItems({ forceRefresh });
+      if (!current()) return;
+      display(items);
+      const live = await shopApi.getProductsById(regularProductIds(items), selectedBranch);
+      if (current()) setCartItems(hydrateCartItemsFromInventory(items, live));
     } catch (error) {
-      console.warn('Failed to load auth session for cart.', error);
-      setSession(null);
+      if (current()) {
+        console.warn('Failed to refresh cart.', error);
+        if (showLoading && !previousIds.current.size) {
+          Alert.alert('Could not refresh cart', 'Pull down to try again.');
+        }
+      }
+    } finally {
+      if (current()) setIsLoading(false);
     }
   }, []);
 
@@ -203,10 +208,9 @@ export default function CartScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      setHasRequestedRecommendations(true);
       void loadCart(true, true);
 
-      return undefined;
+      return () => { cartRevision.current++; };
     }, [loadCart]),
   );
 
@@ -216,21 +220,18 @@ export default function CartScreen() {
       return;
     }
 
-    const previousItems = cartItems;
+    cartRevision.current++;
+    const previousQuantity = item.quantity;
     const stockLimit = item.product.stock && item.product.stock > 0 ? item.product.stock : 99;
     const nextQuantity = Math.min(Math.max(quantity, 1), stockLimit);
-    const optimisticItems = cartItems.map((cartItem) =>
-      cartItem.product.id === productId ? { ...cartItem, quantity: nextQuantity } : cartItem,
-    );
-
-    setCartItems(optimisticItems);
-
+    setCartItems(items => items.map(row => row.product.id === productId ? { ...row, quantity: nextQuantity } : row));
     void updateCartItemQuantity(productId, nextQuantity)
-      .then((items) => {
-        setCartItems(items);
+      .then(items => {
+        const updated = items.find(row => row.product.id === productId);
+        if (updated) setCartItems(current => current.map(row => row.product.id === productId && row.quantity === nextQuantity ? updated : row));
       })
       .catch((error) => {
-        setCartItems(previousItems);
+        setCartItems(items => items.map(row => row.product.id === productId && row.quantity === nextQuantity ? { ...row, quantity: previousQuantity } : row));
         Alert.alert(
           'Unable to update quantity',
           error instanceof Error ? error.message : 'Please try again.',
@@ -239,16 +240,22 @@ export default function CartScreen() {
   }, [cartItems]);
 
   const handleRemoveItem = useCallback(async (productId: string) => {
-    setCartItems(await removeCartItem(productId));
-    setSelectedProductIds((current) => {
-      const next = new Set(current);
-      next.delete(productId);
-      return next;
+    cartRevision.current++;
+    const owner = selectionOwner.current;
+    setRemovingIds(ids => new Set(ids).add(productId));
+    const remove = async () => {
+      if (selectionOwner.current !== owner) return;
+      await removeCartItem(productId);
+      if (selectionOwner.current !== owner) return;
+      cartRevision.current++;
+      setCartItems(items => items.filter(item => item.product.id !== productId));
+      setSelectedProductIds(ids => new Set([...ids].filter(id => id !== productId)));
+    };
+    removalQueue.current = removalQueue.current.then(remove).catch(() => {
+      if (selectionOwner.current === owner) Alert.alert('Couldn’t remove item', 'Please try again.');
+    }).finally(() => {
+      setRemovingIds(ids => new Set([...ids].filter(id => id !== productId)));
     });
-  }, []);
-
-  const requestRecommendations = useCallback(() => {
-    setHasRequestedRecommendations(true);
   }, []);
 
   const handleApplyVoucher = useCallback(async () => {
@@ -332,7 +339,7 @@ export default function CartScreen() {
     setIsCheckingOut(true);
 
     try {
-      const liveProducts = await shopApi.getProducts();
+      const liveProducts = await shopApi.getProductsById(regularProductIds(selectedCartItems), branch);
       const hydratedSelectedItems = hydrateCartItemsFromInventory(selectedCartItems, liveProducts, {
         removeUnavailable: true,
       });
@@ -343,6 +350,11 @@ export default function CartScreen() {
         return;
       }
 
+      if (!areCartItemsEquivalent(selectedCartItems, hydratedSelectedItems)) {
+        setCartItems(items => hydrateCartItemsFromInventory(items, liveProducts));
+        Alert.alert('Cart updated', 'Prices or stock changed. Review your cart before continuing.');
+        return;
+      }
       const checkoutQuery = hydratedSelectedItems.map((item) => item.product.id).join(',');
       const voucherQuery = appliedVoucher ? `&voucher=${encodeURIComponent(appliedVoucher.code)}` : '';
       router.push(`/checkout?ids=${encodeURIComponent(checkoutQuery)}&branch=${branch}${voucherQuery}`);
@@ -367,47 +379,21 @@ export default function CartScreen() {
   }, [appliedVoucher, branch, isCheckingOut, loadCart, selectedCartItems, session]);
 
   useEffect(() => {
-    if (!hasRequestedRecommendations || recommendedProducts.length > 0 || isRecommendationLoading) {
-      return;
-    }
-
-    let isActive = true;
+    if (isLoading) return;
+    let active = true;
+    const excluded = new Set<string>(JSON.parse(cartProductKey));
     setIsRecommendationLoading(true);
-
-    shopApi
-      .getRecommendations(16, { branch })
-      .then((products) => {
-        if (isActive) {
-          setRecommendedProducts(products);
-        }
-      })
-      .catch((error) => {
-        if (isActive) {
-          console.warn('Failed to load cart recommendations.', error);
-          void shopApi.getCatalog({ branch }).then((catalog) => {
-            if (isActive) {
-              setRecommendedProducts(catalog.products);
-              setCatalogProducts(catalog.products);
-            }
-          }).catch(() => setRecommendedProducts([]));
-        }
-      })
-      .finally(() => {
-        if (isActive) {
-          setIsRecommendationLoading(false);
-        }
-      });
-
-    return () => {
-      isActive = false;
-    };
-  }, [branch, hasRequestedRecommendations, isRecommendationLoading, recommendedProducts.length]);
-
-  useEffect(() => {
-    if (!isLoading && cartItems.length === 0) {
-      requestRecommendations();
+    setRecommendationFailed(false);
+    setRecommendedProducts([]);
+    async function loadSuggestions() {
+      const matches = await shopApi.getSuggestions(branch, JSON.parse(categoryKey), excluded);
+      if (active) setRecommendedProducts(matches);
     }
-  }, [cartItems.length, isLoading, requestRecommendations]);
+    void loadSuggestions()
+      .catch(() => { if (active) setRecommendationFailed(true); })
+      .finally(() => { if (active) setIsRecommendationLoading(false); });
+    return () => { active = false; };
+  }, [branch, cartProductKey, categoryKey, isLoading, recommendationAttempt]);
 
   const listRows = useMemo<CartListRow[]>(() => {
     const rows: CartListRow[] = [{ id: 'header', type: 'header' }];
@@ -437,6 +423,8 @@ export default function CartScreen() {
 
     if (isRecommendationLoading && rankedRecommendations.length === 0) {
       rows.push({ id: 'recommendation-skeleton', type: 'recommendation-skeleton' });
+    } else if (!rankedRecommendations.length) {
+      rows.push({ id: 'recommendation-status', type: 'recommendation-status' });
     } else {
       for (let index = 0; index < rankedRecommendations.length; index += 2) {
         const products = rankedRecommendations.slice(index, index + 2);
@@ -550,10 +538,18 @@ export default function CartScreen() {
               <View style={styles.titleLine} />
             </View>
             <Text style={styles.recommendationSubtitle}>
-              Content-based matches from what is already in your cart.
+              Explore more products from your branch.
             </Text>
           </View>
         );
+      }
+
+      if (row.type === 'recommendation-status') {
+        return recommendationFailed ? (
+          <Pressable accessibilityRole="button" onPress={() => setRecommendationAttempt(value => value + 1)}>
+            <Text style={styles.recommendationSubtitle}>Couldn’t load suggestions. Tap to retry</Text>
+          </Pressable>
+        ) : <Text style={styles.recommendationSubtitle}>No other products are available for this branch right now.</Text>;
       }
 
       if (row.type === 'recommendation-skeleton') {
@@ -587,7 +583,7 @@ export default function CartScreen() {
         </View>
       );
     },
-    [appliedVoucher, bundleQuote, cartItems.length, cartSummary, handleApplyVoucher, handleRemoveItem, handleToggleSelected, handleUpdateQuantity, isValidatingVoucher, selectedProductIds, voucherCode, voucherMessage],
+    [appliedVoucher, bundleQuote, cartItems.length, cartSummary, handleApplyVoucher, handleRemoveItem, handleToggleSelected, handleUpdateQuantity, isValidatingVoucher, recommendationFailed, selectedProductIds, voucherCode, voucherMessage],
   );
 
   if (isLoading) {
@@ -738,7 +734,7 @@ const CartLineItem = memo(function CartLineItem({
       easing: Easing.out(Easing.cubic),
       toValue: 1,
       useNativeDriver: false,
-    }).start(() => onRemove(item.product.id));
+    }).start(({ finished }) => { if (finished) onRemove(item.product.id); });
   }, [isRemoving, item.product.id, onRemove, removeProgress]);
 
   const handleNavigateToArrangement = useCallback(() => {
@@ -908,7 +904,7 @@ function CheckoutBar({
   summary: ReturnType<typeof getCartSummary>;
 }) {
   const [isBreakdownOpen, setIsBreakdownOpen] = useState(false);
-  const subtotalCents = getQuotedSubtotalCents(summary, bundleQuote);
+  const subtotalCents = getCartSubtotalCents(summary);
   const voucherDiscountCents = getVoucherDiscountCents(subtotalCents, appliedVoucher);
   const bundleDiscountCents = getBundleDiscountCents(subtotalCents, bundleQuote);
   const totalCents = Math.max(0, subtotalCents - voucherDiscountCents - bundleDiscountCents);
@@ -1098,7 +1094,7 @@ function PriceBreakdown({
   compact?: boolean;
   summary: ReturnType<typeof getCartSummary>;
 }) {
-  const subtotalCents = getQuotedSubtotalCents(summary, bundleQuote ?? null);
+  const subtotalCents = getCartSubtotalCents(summary);
   const voucherDiscountCents = getVoucherDiscountCents(subtotalCents, appliedVoucher ?? null);
   const bundleDiscountCents = getBundleDiscountCents(subtotalCents, bundleQuote ?? null);
   const totalCents = Math.max(0, subtotalCents - voucherDiscountCents - bundleDiscountCents);
@@ -1118,9 +1114,10 @@ function PriceBreakdown({
   );
 }
 
-function getQuotedSubtotalCents(summary: ReturnType<typeof getCartSummary>, quote: OrderBundleQuote | null) {
-  if (!quote || !Number.isFinite(quote.subtotal)) return summary.subtotalCents;
-  return Math.max(0, Math.round(quote.subtotal * 100));
+function getCartSubtotalCents(summary: ReturnType<typeof getCartSummary>) {
+  // The quote endpoint can omit generated arrangements from its subtotal.
+  // Cart item prices are the display source; the quote is used for discounts.
+  return summary.subtotalCents;
 }
 
 function getBundleDiscountCents(subtotalCents: number, quote: OrderBundleQuote | null) {
@@ -1145,59 +1142,6 @@ function SummaryRow({ isTotal = false, label, value }: { isTotal?: boolean; labe
   );
 }
 
-function isAiArrangementCartItem(item: CartItem) {
-  const productType = item.product.productType?.toLowerCase();
-  const categoryName = item.product.categoryName?.toLowerCase();
-  const productGroup = item.product.productGroup?.toLowerCase();
-  return (
-    item.product.id.startsWith('ai-arr-') ||
-    productType === 'ai arrangement' ||
-    productType === 'custom arrangement' ||
-    categoryName === 'custom ai arrangement' ||
-    productGroup === 'custom ai arrangement' ||
-    item.product.categoryId === 'cat-ai-arrangement' ||
-    item.product.categoryId === 'cat-custom-ai-arrangement'
-  );
-}
-
-function hydrateCartItemsFromInventory(
-  items: CartItem[],
-  products: Product[],
-  options: { removeUnavailable?: boolean } = {},
-) {
-  const liveProductsById = new Map(products.map((product) => [product.id, product]));
-
-  return items.flatMap((item) => {
-    if (isAiArrangementCartItem(item)) {
-      return [{ ...item, quantity: 1 }];
-    }
-
-    const liveProduct = liveProductsById.get(item.product.id);
-
-    if (!liveProduct || liveProduct.isActive === false) {
-      return options.removeUnavailable ? [] : [item];
-    }
-
-    if (options.removeUnavailable && (liveProduct.stock ?? 0) <= 0) {
-      return [];
-    }
-
-    const quantity = liveProduct.stock && liveProduct.stock > 0 ? Math.min(item.quantity, liveProduct.stock) : item.quantity;
-
-    if (quantity <= 0) {
-      return [];
-    }
-
-    return [
-      {
-        ...item,
-        product: liveProduct,
-        quantity,
-      },
-    ];
-  });
-}
-
 function areCartItemsEquivalent(firstItems: CartItem[], secondItems: CartItem[]) {
   if (firstItems.length !== secondItems.length) {
     return false;
@@ -1211,7 +1155,6 @@ function areCartItemsEquivalent(firstItems: CartItem[], secondItems: CartItem[])
       firstItem.quantity === secondItem.quantity &&
       firstItem.product.priceCents === secondItem.product.priceCents &&
       firstItem.product.stock === secondItem.product.stock &&
-      firstItem.product.imageUrl === secondItem.product.imageUrl &&
       firstItem.product.isActive === secondItem.product.isActive
     );
   });

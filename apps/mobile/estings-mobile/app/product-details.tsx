@@ -1,3 +1,5 @@
+import { showAppToast } from '@/components/app-toast';
+import { getStoreBranch } from '@/services/branch-preference';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { Image } from 'expo-image';
 import {
@@ -55,8 +57,6 @@ export default function ProductDetailsScreen() {
   const compactHeaderProgress = useRef(new Animated.Value(0)).current;
   const recommendationSeed = useRef(createRecommendationSeed()).current;
   const scrollRef = useRef<FlatList<ProductDetailsRow>>(null);
-  const toastProgress = useRef(new Animated.Value(0)).current;
-  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isAdded, setIsAdded] = useState(false);
   const [isFavorite, setIsFavorite] = useState(false);
   const [cartItemCount, setCartItemCount] = useState(0);
@@ -71,28 +71,45 @@ export default function ProductDetailsScreen() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [showCompactHeader, setShowCompactHeader] = useState(false);
-  const [showAddedToast, setShowAddedToast] = useState(false);
   const [isLoadingAddOns, setIsLoadingAddOns] = useState(false);
   const [showBulkQuotation, setShowBulkQuotation] = useState(false);
   const [showCardWriter, setShowCardWriter] = useState(false);
   const [cardMessage, setCardMessage] = useState('');
 
-  const loadProducts = useCallback(async () => {
+  const [suggestionState, setSuggestionState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [product, setProduct] = useState<Product>();
+  useEffect(() => {
+    let active = true;
+    setProduct(undefined);
+    setProducts([]);
+    setSuggestionState('loading');
     setIsLoading(true);
     setErrorMessage(null);
-
-    try {
-      setProducts(await shopApi.getProducts());
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : 'Product details are unavailable.');
-    } finally {
+    async function load() {
+      const branch = await getStoreBranch();
+      const item = productId ? await shopApi.getProductDetails(productId, branch) : undefined;
+      if (!active) return;
+      setProduct(item);
       setIsLoading(false);
+      if (!item) return;
+      try {
+        const candidates = await shopApi.getSuggestions(branch, [item.catalogCategory || item.categoryName || item.tag], new Set([item.id]));
+        if (active) {
+          setProducts(candidates);
+          setSuggestionState('ready');
+        }
+      } catch {
+        if (active) setSuggestionState('failed');
+      }
     }
-  }, []);
-
-  useEffect(() => {
-    void loadProducts();
-  }, [loadProducts]);
+    void load().catch(error => {
+      if (active) {
+        setIsLoading(false);
+        setErrorMessage(error instanceof Error ? error.message : 'Product details are unavailable.');
+      }
+    });
+    return () => { active = false; };
+  }, [productId]);
 
   useEffect(() => {
     let isActive = true;
@@ -110,7 +127,7 @@ export default function ProductDetailsScreen() {
 
     Promise.all([
       shopApi.getProductColors(productId),
-      shopApi.getAddOns(),
+      getStoreBranch().then(branch => shopApi.getAddOns({ branch })).catch(() => []),
       shopApi.getProductRating(productId),
       shopApi.getProductReviews(productId),
     ])
@@ -135,11 +152,6 @@ export default function ProductDetailsScreen() {
       isActive = false;
     };
   }, [productId]);
-
-  const product = useMemo(
-    () => products.find((item) => item.id === productId),
-    [productId, products],
-  );
 
   const [aspectRatio, setAspectRatio] = useState<number>(1);
 
@@ -190,8 +202,9 @@ export default function ProductDetailsScreen() {
 
     rows.push(
       { id: 'reviews-divider', type: 'reviews-divider' },
-      { id: 'recommendation-title', type: 'recommendation-title' },
+
     );
+    rows.push({ id: 'recommendation-title', type: 'recommendation-title' });
     for (let index = 0; index < recommendedProducts.length; index += 2) {
       const products = recommendedProducts.slice(index, index + 2);
       rows.push({
@@ -283,7 +296,7 @@ export default function ProductDetailsScreen() {
         nextItems = await addCartItem(addOn, 1);
       }
       setIsAdded(true);
-      setShowAddedToast(true);
+      showAppToast(`${product.name} added to cart.`);
       setCartItemCount(nextItems.reduce((total, item) => total + item.quantity, 0));
     } catch (error) {
       Alert.alert(
@@ -293,30 +306,7 @@ export default function ProductDetailsScreen() {
       return;
     }
 
-    if (toastTimer.current) {
-      clearTimeout(toastTimer.current);
-    }
-
-    toastProgress.stopAnimation();
-    Animated.timing(toastProgress, {
-      duration: 180,
-      toValue: 1,
-      useNativeDriver: true,
-    }).start();
-
-    toastTimer.current = setTimeout(() => {
-      Animated.timing(toastProgress, {
-        duration: 190,
-        toValue: 0,
-        useNativeDriver: true,
-      }).start(({ finished }) => {
-        if (finished) {
-          setShowAddedToast(false);
-        }
-      });
-      toastTimer.current = null;
-    }, 1800);
-  }, [cardMessage, isAdded, isSoldOut, product, quantity, selectedAddOns, toastProgress]);
+  }, [cardMessage, isAdded, isSoldOut, product, quantity, selectedAddOns]);
 
   const handleBuyNow = useCallback(async () => {
     if (!product || isSoldOut) {
@@ -393,33 +383,6 @@ export default function ProductDetailsScreen() {
     setShowBulkQuotation(false);
   }, [productId]);
 
-  useEffect(() => {
-    return () => {
-      if (toastTimer.current) {
-        clearTimeout(toastTimer.current);
-      }
-      toastProgress.stopAnimation();
-    };
-  }, [toastProgress]);
-
-  const toastAnimatedStyle = {
-    opacity: toastProgress,
-    transform: [
-      {
-        translateY: toastProgress.interpolate({
-          inputRange: [0, 1],
-          outputRange: [14, 0],
-        }),
-      },
-      {
-        scale: toastProgress.interpolate({
-          inputRange: [0, 1],
-          outputRange: [0.96, 1],
-        }),
-      },
-    ],
-  };
-
   const renderDetailsRow = useCallback(
     ({ item: row }: { item: ProductDetailsRow }) => {
       if (row.type === 'review') {
@@ -446,8 +409,10 @@ export default function ProductDetailsScreen() {
               <Text style={styles.recommendationTitle}>You May Also Like</Text>
               <View style={styles.recommendationTitleLine} />
             </View>
-            <Text style={styles.recommendationSubtitle}>
-              Content-based picks using category, occasion, price, tags, and description matches.
+            {suggestionState === 'loading' && <ActivityIndicator color={theme.colors.primary} />}
+            <Text accessibilityLiveRegion="polite" style={styles.recommendationSubtitle}>
+              {suggestionState === 'loading' ? 'Loading similar products…' : suggestionState === 'failed'
+                ? 'Couldn’t load similar products.' : recommendedProducts.length ? 'Explore related products from this branch.' : 'No similar products available.'}
             </Text>
           </View>
         );
@@ -462,7 +427,7 @@ export default function ProductDetailsScreen() {
         </View>
       );
     },
-    [],
+    [suggestionState, recommendedProducts.length],
   );
 
   return (
@@ -775,14 +740,7 @@ export default function ProductDetailsScreen() {
         />
       ) : null}
 
-      {showAddedToast ? (
-        <Animated.View style={[styles.addedToast, { bottom: insets.bottom + 96 }, toastAnimatedStyle]}>
-          <View style={styles.addedToastIcon}>
-            <Check size={14} color={theme.colors.white} strokeWidth={3} />
-          </View>
-          <Text style={styles.addedToastText}>Added to cart successfully.</Text>
-        </Animated.View>
-      ) : null}
+
     </View>
   );
 }
@@ -2025,32 +1983,6 @@ const styles = StyleSheet.create({
     paddingTop: theme.spacing.sm,
     position: 'absolute',
     right: 0,
-  },
-  addedToast: {
-    alignItems: 'center',
-    alignSelf: 'center',
-    backgroundColor: '#1F2A24',
-    borderRadius: theme.radius.pill,
-    flexDirection: 'row',
-    gap: theme.spacing.sm,
-    minHeight: 44,
-    paddingHorizontal: theme.spacing.lg,
-    position: 'absolute',
-    zIndex: 60,
-  },
-  addedToastIcon: {
-    alignItems: 'center',
-    backgroundColor: theme.colors.primary,
-    borderRadius: theme.radius.pill,
-    height: 22,
-    justifyContent: 'center',
-    width: 22,
-  },
-  addedToastText: {
-    color: theme.colors.white,
-    fontFamily: Fonts.sansSemiBold,
-    fontSize: 13,
-    lineHeight: 18,
   },
   soldCountInlineText: {
     color: theme.colors.textMuted,

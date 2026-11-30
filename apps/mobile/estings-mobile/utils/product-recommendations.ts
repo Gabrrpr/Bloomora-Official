@@ -98,7 +98,25 @@ export function buildDiscoveryProductOrder({
     score: getDiscoveryScore(product),
   }));
 
-  return orderScoredProducts(scoredProducts, seed, 'discovery');
+  return [...orderScoredProducts(scoredProducts, seed, 'discovery'), ...products.filter(product => !isActiveInStockProduct(product))];
+}
+
+export function buildShopDiscoveryProductOrder({
+  products,
+  seed,
+}: {
+  products: Product[];
+  seed: string;
+}) {
+  const scoredProducts = products.filter(isActiveInStockProduct).map((product) => ({
+    product,
+    score: getShopDiscoveryScore(product),
+  }));
+
+  return [
+    ...orderScoredProducts(scoredProducts, seed, 'shop-discovery'),
+    ...products.filter((product) => !isActiveInStockProduct(product)),
+  ];
 }
 
 function orderScoredProducts(scoredProducts: ScoredProduct[], seed: string, salt: string) {
@@ -180,6 +198,25 @@ function getDiscoveryScore(product: Product) {
   if (product.categoryName || product.productGroup || product.productType) {
     score += 1;
   }
+
+  return score;
+}
+
+function getShopDiscoveryScore(product: Product) {
+  const metadata = product as ProductMetadata;
+  const isFeatured = Boolean(
+    metadata.featured || metadata.isFeatured || /\b(featured|premium|highlight)\b/i.test(product.tag),
+  );
+  const isNew = Boolean(
+    metadata.isNew || /\b(new|arrival|fresh)\b/i.test(product.tag) || isRecentlyCreated(product.createdAt),
+  );
+  let score = 0;
+
+  if (!isFeatured) score += 5;
+  if (!isNew) score += 3;
+  if (product.imageUrl) score += 2;
+  if (product.description?.trim()) score += 1;
+  if (product.categoryName || product.productGroup || product.productType) score += 1;
 
   return score;
 }

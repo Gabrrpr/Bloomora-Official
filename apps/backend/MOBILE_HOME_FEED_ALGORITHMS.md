@@ -12,7 +12,7 @@ The web recommendation endpoint is not used or changed by this service.
 Mobile Home screen
     -> GET /api/v1/mobile-feed?tab={tab}&branch={branch}
     -> mobile_feed.py validates the request
-    -> mobile_recommendations.py filters and ranks products
+    -> mobile_recommendations.py filters, ranks, and coordinates opening products
     -> mobile_feed.py paginates the ranked results
     -> Mobile renders product feed cards
 ```
@@ -29,6 +29,25 @@ Every tab starts with products that are:
 - inside their limited availability dates, when dates are set.
 
 These checks are handled by `eligible_products()`.
+
+## Coordinated opening products
+
+The first three product cards are selected across all three tabs together for
+the same branch and shopper. This selection happens before pagination, so the
+result does not depend on which tab the mobile app requests first.
+
+- What's New selects first, so a newest bouquet that is also a personal match
+  belongs to What's New.
+- For You selects its strongest remaining matches next.
+- Explore then selects from the remaining discovery candidates.
+- Distinct product IDs are used across the nine opening product cards whenever
+  the eligible catalog allows it.
+- Bouquets are selected before non-bouquet products when that still permits a
+  distinct opening. A product only repeats across tabs when there are too few
+  eligible products to fill the openings.
+
+After the opening cards, every tab continues with its normal ranking while
+skipping products already shown in its own opening.
 
 ## Explore
 
@@ -100,6 +119,7 @@ For You uses the user ID for stable tie-breaking when the user is signed in. Gue
 | Function | Purpose |
 | --- | --- |
 | `rank_mobile_feed_products()` | Loads data, calculates scores, sorts products, and returns feed entries. |
+| `coordinate_opening_products()` | Chooses the first three product cards for each tab together. |
 | `eligible_products()` | Applies availability, branch, stock, date, and For You filters. |
 | `product_score()` | Calculates the score for the selected tab. |
 | `purchase_similarity_scores()` | Compares available products with the user's purchase profile. |

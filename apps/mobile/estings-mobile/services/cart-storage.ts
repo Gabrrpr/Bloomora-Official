@@ -76,6 +76,10 @@ export function clearCartItemsCache() {
   signedInCartCache = null;
 }
 
+export function getCachedCartItems(userId: string) {
+  return signedInCartCache?.userId === userId ? signedInCartCache.items : null;
+}
+
 export async function getCartItems(options: CartReadOptions = {}) {
   const session = await getAuthSession();
   if (!session) {
@@ -108,8 +112,9 @@ export async function getCartItems(options: CartReadOptions = {}) {
     return items;
   }
 
+  const previousCache = signedInCartCache;
   const items = await userCartApi.get(session);
-  signedInCartCache = { items, userId };
+  if (signedInCartCache === previousCache) signedInCartCache = { items, userId };
   return items;
 }
 

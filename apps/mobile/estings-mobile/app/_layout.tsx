@@ -1,3 +1,4 @@
+import { AppToast } from '@/components/app-toast';
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
 import {
   Inter_300Light,
@@ -99,6 +100,7 @@ export default function RootLayout() {
         <AppUpdateGate />
         <ChatFloatingBubble />
         <AdvertisementPopup />
+        <AppToast />
         <StatusBar backgroundColor="#FFFFFF" style="dark" translucent={false} />
       </View>
       </GestureHandlerRootView>

@@ -56,7 +56,7 @@ export default function SearchResultsScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [openFilter, setOpenFilter] = useState<'sort' | 'budget' | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
-  const [categoryHierarchy, setCategoryHierarchy] = useState<CategoryHierarchyGroup[]>([]);
+  const categoryHierarchy = useMemo(() => buildCategoryHierarchyFromProducts(products), [products]);
   const [query, setQuery] = useState(initialQuery);
   const [submittedQuery, setSubmittedQuery] = useState(initialQuery);
   const [selectedBudget, setSelectedBudget] = useState<BudgetOption>('all');
@@ -78,42 +78,17 @@ export default function SearchResultsScreen() {
     void getStoreBranch().then(setBranch);
   }, [params.branch]);
 
-  const loadProducts = useCallback(async () => {
-    setIsLoading(true);
-    setErrorMessage(null);
-
-    try {
-      setProducts(await shopApi.getProducts({ branch }));
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : 'Search is unavailable.');
-    } finally {
-      setIsLoading(false);
-    }
-  }, [branch]);
-
-  useEffect(() => {
-    void loadProducts();
-  }, [loadProducts]);
-
   useEffect(() => {
     let active = true;
-
-    void shopApi.getCategoryHierarchy({ branch })
-      .then((hierarchy) => {
-        if (active) {
-          setCategoryHierarchy(hierarchy);
-        }
-      })
-      .catch(() => {
-        if (active) {
-          setCategoryHierarchy(buildCategoryHierarchyFromProducts(products));
-        }
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [branch, products]);
+    setIsLoading(true);
+    setProducts([]);
+    setErrorMessage(null);
+    shopApi.getProducts({ branch })
+      .then(items => { if (active) setProducts(items); })
+      .catch(error => { if (active) setErrorMessage(error instanceof Error ? error.message : 'Search is unavailable.'); })
+      .finally(() => { if (active) setIsLoading(false); });
+    return () => { active = false; };
+  }, [branch]);
 
   const normalizedQuery = submittedQuery.trim();
   const searchResults = useMemo(() => {
@@ -292,7 +267,7 @@ export default function SearchResultsScreen() {
 
       {isCategorySheetMounted ? (
         <CategorySelectorSheet
-          hierarchy={categoryHierarchy.length > 0 ? categoryHierarchy : buildCategoryHierarchyFromProducts(products)}
+          hierarchy={categoryHierarchy}
           isOpen={isCategorySheetOpen}
           onClose={handleCloseCategorySheet}
           onSelectCategory={handleSelectCategory}

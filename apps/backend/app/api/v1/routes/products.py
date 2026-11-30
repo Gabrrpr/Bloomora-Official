@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Form, UploadFile, File, Body, Query, Request 
 from sqlalchemy.orm import Session, joinedload
-from sqlalchemy import and_, or_, text, func, cast, String
+from sqlalchemy import and_, or_, text, func, cast, String, select
 from pydantic import BaseModel
 from typing import List, Optional
 from decimal import Decimal
@@ -13,6 +13,8 @@ from supabase import create_client, Client
 from app.core.config import settings
 from app.core.dependencies import get_db, get_current_user, require_staff
 from app.models import User, RoleEnum, Product, Inventory, ProductStatusEnum, Review, Order, OrderItem, ProductRecipe, StockReservation
+from app.models.support import Notification
+from app.models.wishlist import WishlistItem
 from app.models.campaigns import Campaign
 from app.services.customization_inventory import is_customization_material_product
 from app.services.product_pricing import flash_sale_discount, product_price_payload
@@ -194,6 +196,53 @@ def _recipe_buildable_stock(db: Session, product: Product) -> Optional[dict[str,
     )
     inventory_by_product_id = {str(inventory.product_id): inventory for inventory in inventories}
     return _calculate_buildable_recipe_stock(requirements, inventory_by_product_id)
+
+def _wishlist_stock(db: Session, product: Product) -> dict[str, int]:
+    recipe_stock = _recipe_buildable_stock(db, product)
+    branches = {str(value).lower() for value in product.branches or []}
+    result = {}
+    for branch in ("manila", "pampanga"):
+        if branches and "all" not in branches and branch not in branches:
+            continue
+        key = f"stock_{branch}"
+        result[branch] = recipe_stock[key] if recipe_stock else int(getattr(product.inventory, key, 0) or 0)
+    return result
+
+
+def _watch_restock(db: Session, changed_id):
+    # A component receipt can make a wishlisted arrangement purchasable.
+    watched = db.query(Product).filter(
+        Product.id.in_(select(WishlistItem.product_id)),
+        Product.is_visible.is_(True),
+        Product.is_customization_material.is_(False),
+        Product.status != ProductStatusEnum.inactive,
+        or_(
+            Product.id == changed_id,
+            Product.id.in_(select(ProductRecipe.parent_product_id).where(ProductRecipe.component_product_id == changed_id)),
+            cast(Product.composition, String).ilike(f"%{changed_id}%"),
+        ),
+    ).order_by(Product.id).with_for_update().all()
+    return [(product, _wishlist_stock(db, product)) for product in watched]
+
+
+def _notify_restock(db: Session, watched):
+    if not watched:
+        return
+    db.flush()
+    for product, before in watched:
+        if not product.is_visible or product.status == ProductStatusEnum.inactive:
+            continue
+        db.expire(product, ["inventory"])
+        after = _wishlist_stock(db, product)
+        branches = [name.title() for name, stock in after.items() if before.get(name, 0) <= 0 < stock]
+        if not branches:
+            continue
+        for (user_id,) in db.query(WishlistItem.user_id).filter(WishlistItem.product_id == product.id):
+            db.add(Notification(
+                user_id=user_id, type="restock", title="Back in stock",
+                message=f"{product.name} is available again in {' and '.join(branches)}.",
+            ))
+
 
 def serialize_product(p: Product, db: Optional[Session] = None, branch: Optional[str] = None) -> dict:
     inv = p.inventory
@@ -585,6 +634,7 @@ def get_products(
     limit: int = Query(0, ge=0, le=100),
     offset: int = Query(0, ge=0),
     paginated: bool = Query(False),
+    include_sold_out: bool = False,
     db: Session = Depends(get_db),
 ):
     query = (
@@ -593,7 +643,7 @@ def get_products(
         .filter(
             and_(
                 Product.is_visible == True,
-                Product.status == ProductStatusEnum.active,
+                Product.status.in_([ProductStatusEnum.active, ProductStatusEnum.out_of_stock]) if include_sold_out else Product.status == ProductStatusEnum.active,
                 Product.is_customization_material.is_(False),
             )
         )
@@ -1092,12 +1142,13 @@ def update_product(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_staff),
 ):
-    product = db.query(Product).filter(Product.id == product_id).first()
+    product = db.query(Product).filter(Product.id == product_id).with_for_update().first()
     if not product:
         raise HTTPException(status_code=404, detail="Product not found")
 
     try:
         inv = db.query(Inventory).filter(Inventory.product_id == product.id).first()
+        watched = _watch_restock(db, product.id) if any(value is not None for value in (stock, stock_manila, stock_pampanga, composition)) else []
         product_before = {
             "Name": product.name,
             "Group": product.product_group,
@@ -1222,6 +1273,7 @@ def update_product(
         elif is_available is not None or status is not None:
             sync_product_availability(product)
 
+        _notify_restock(db, watched)
         db.commit()
         db.refresh(product)
 
@@ -1437,6 +1489,7 @@ def receive_stock_invoice(
                 db.add(inventory)
                 db.flush()
 
+            watched = _watch_restock(db, product.id)
             setattr(inventory, stock_attr, int(getattr(inventory, stock_attr, 0) or 0) + line.quantity)
             inventory.current_stock = int(inventory.stock_manila or 0) + int(inventory.stock_pampanga or 0)
             if inventory.current_stock > 0 and product.status != ProductStatusEnum.inactive:
@@ -1455,6 +1508,9 @@ def receive_stock_invoice(
                 "branch": branch,
                 "notes": line.notes or f"Stock invoice received for {branch}",
             })
+            if product.status == ProductStatusEnum.out_of_stock and inventory.current_stock > 0:
+                product.status = ProductStatusEnum.active
+            _notify_restock(db, watched)
             updated.append((product, inventory))
 
         db.commit()

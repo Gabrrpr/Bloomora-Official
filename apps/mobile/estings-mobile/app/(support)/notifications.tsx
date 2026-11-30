@@ -52,7 +52,14 @@ export default function NotificationsScreen() {
     try {
       const nextSession = await getAuthSession();
       setSession(nextSession);
-      const announcements = await getCustomerAnnouncements();
+      // Announcements are optional; a stale backend missing this endpoint must
+      // not prevent order notifications from loading.
+      let announcements: MobileNotification[] = [];
+      try {
+        announcements = await getCustomerAnnouncements();
+      } catch {
+        // Keep the rest of the notifications screen usable without announcements.
+      }
       if (nextSession) {
         const [nextNotifications, nextUnreadCount] = await Promise.all([
           getNotifications({ session: nextSession }),
@@ -82,8 +89,9 @@ export default function NotificationsScreen() {
         setUnreadCount(announcements.length);
       }
       setErrorMessage(null);
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : 'Unable to load notifications.');
+    } catch {
+      // Do not expose raw backend responses such as "Not Found" to customers.
+      setErrorMessage('Notifications are temporarily unavailable. Pull down to try again.');
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
@@ -148,7 +156,7 @@ export default function NotificationsScreen() {
 
       <View style={styles.header}>
         <Text style={styles.title}>Notifications</Text>
-        <Text style={styles.countText}>{unreadCount} unread</Text>
+        {!isLoading && !errorMessage ? <Text style={styles.countText}>{unreadCount} unread</Text> : null}
       </View>
 
       {errorMessage ? <Text selectable style={styles.errorText}>{errorMessage}</Text> : null}
@@ -156,7 +164,7 @@ export default function NotificationsScreen() {
         <View style={styles.loadingState}>
           <ActivityIndicator color={theme.colors.primary} />
         </View>
-      ) : !session && notifications.length === 0 ? (
+      ) : errorMessage && notifications.length === 0 ? null : !session && notifications.length === 0 ? (
         <SignedOutState />
       ) : notifications.length === 0 ? (
         <EmptyNotificationState />

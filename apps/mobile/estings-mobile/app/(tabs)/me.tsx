@@ -44,10 +44,10 @@ const outlineColor = 'rgba(31, 42, 36, 0.11)';
 const hairlineColor = 'rgba(31, 42, 36, 0.09)';
 
 const orderShortcuts = [
-  { color: '#2E8B34', icon: PackageCheck, label: 'My Orders', tab: 'all' },
-  { color: '#EAB308', icon: CreditCard, label: 'To Pay', tab: 'to_pay' },
-  { color: '#0EA5E9', icon: PackageSearch, label: 'Processing', tab: 'processing' },
-  { color: '#F97316', icon: Truck, label: 'Shipped', tab: 'shipped' },
+  { icon: PackageCheck, label: 'My Orders', tab: 'all' },
+  { icon: CreditCard, label: 'To Pay', tab: 'to_pay' },
+  { icon: PackageSearch, label: 'Processing', tab: 'processing' },
+  { icon: Truck, label: 'Shipped', tab: 'shipped' },
 ] as const;
 
 export default function MeScreen() {
@@ -203,7 +203,7 @@ export default function MeScreen() {
             key={shortcut.label}
             onPress={() => router.push(`/(tabs)/orders?tab=${shortcut.tab}` as never)}
             style={({ pressed }) => [styles.orderShortcut, pressed && styles.pressed]}>
-            <shortcut.icon size={34} color={shortcut.color} strokeWidth={1.8} />
+            <shortcut.icon size={34} color={theme.colors.primary} strokeWidth={1.8} />
             <Text style={styles.orderShortcutText}>{shortcut.label}</Text>
           </Pressable>
         ))}

@@ -1,3 +1,4 @@
+import { getStoreBranch } from '@/services/branch-preference';
 import { router } from 'expo-router';
 import { ArrowRight, ChevronLeft, Heart } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
@@ -8,7 +9,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { ProductCard } from '@/components/product-card';
 import { type Product } from '@/constants/shop';
 import { Fonts, theme } from '@/constants/theme';
-import { getSavedWishlistProducts } from '@/services/feed-wishlist';
+import { getFeedWishlistIds } from '@/services/feed-wishlist';
 import { shopApi } from '@/services/shop-api';
 
 const outlineColor = 'rgba(31, 42, 36, 0.11)';
@@ -28,8 +29,8 @@ export default function WishlistScreen() {
     }
 
     try {
-      const catalog = await shopApi.getProducts();
-      setProducts(await getSavedWishlistProducts(catalog));
+      const [ids, branch] = await Promise.all([getFeedWishlistIds(), getStoreBranch()]);
+      setProducts(await shopApi.getProductsById([...ids], branch));
       setError(null);
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : 'Wishlist is unavailable right now.');

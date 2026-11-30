@@ -1,3 +1,4 @@
+import { regularProductIds, hydrateCartItemsFromInventory } from '@/utils/cart-inventory';
 import { Image } from 'expo-image';
 import { router, type Href, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
@@ -442,9 +443,9 @@ export default function CheckoutScreen() {
 
   const summary = useMemo(() => {
     const localSubtotalCents = items.reduce((total, item) => total + item.product.priceCents * item.quantity, 0);
-    const subtotalCents = bundleQuote && Number.isFinite(bundleQuote.subtotal)
-      ? Math.max(0, Math.round(bundleQuote.subtotal * 100))
-      : localSubtotalCents;
+    // Keep the saved cart prices authoritative for subtotal display. Quotes
+    // provide bundle discount details and may not include generated items.
+    const subtotalCents = localSubtotalCents;
     const shippingMethod = displayedShippingMethods.find((method) => method.code === selectedShippingMethodCode);
     const deliveryFee = shippingMethod?.base_rate ?? deliverySettings.delivery_fee;
     const feeCents = fulfillmentMethod === 'delivery' ? Math.round(deliveryFee * 100) : 0;
@@ -512,22 +513,21 @@ export default function CheckoutScreen() {
     Promise.all([
       getCartItems(),
       getAuthSession(),
-      shopApi.getCatalog().catch(() => null),
       getCheckoutSettings().catch(() => null),
       getStoreBranch(),
     ])
-      .then(async ([cartItems, nextSession, catalog, checkoutSettings, savedStoreBranch]) => {
+      .then(async ([cartItems, nextSession, checkoutSettings, savedStoreBranch]) => {
         if (!active) return;
-        const liveProducts = new Map(catalog?.products.map((product) => [product.id, product]) ?? []);
-        const hydratedItems = cartItems.map((item) => ({
-          ...item,
-          product: liveProducts.get(item.product.id) ?? item.product,
-        }));
-        setItems(selectedIds.size ? hydratedItems.filter((item) => selectedIds.has(item.product.id)) : hydratedItems);
-        setSession(nextSession);
         const resolvedStoreBranch = params.branch === 'pampanga' || params.branch === 'manila'
           ? params.branch
           : savedStoreBranch;
+        const selected = selectedIds.size ? cartItems.filter(item => selectedIds.has(item.product.id)) : cartItems;
+        const live = await shopApi.getProductsById(regularProductIds(selected), resolvedStoreBranch);
+        if (!active) return;
+        const checked = hydrateCartItemsFromInventory(selected, live, { removeUnavailable: true });
+        if (checked.length !== selected.length) throw new Error('Some items are no longer available. Please review your cart.');
+        setItems(checked);
+        setSession(nextSession);
         setCheckoutStoreBranch(resolvedStoreBranch);
         if (checkoutSettings?.delivery) setDeliverySettings(checkoutSettings.delivery);
         const availableShippingMethods = Array.isArray(checkoutSettings?.shipping_methods)
@@ -565,6 +565,11 @@ export default function CheckoutScreen() {
         setRecipientCountry(nextCountry);
         setRecipientPhone(normalizeLocalPhone(savedPhone, nextCountry.code));
         setDeliveryAddress(savedAddress ? formatAccountAddress(savedAddress) : '');
+      })
+      .catch(error => {
+        if (!active) return;
+        Alert.alert('Checkout unavailable', error instanceof Error ? error.message : 'Please try again.');
+        router.back();
       })
       .finally(() => active && setIsLoading(false));
     return () => {
