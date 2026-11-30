@@ -1,4 +1,5 @@
 import unittest
+import uuid
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -13,10 +14,27 @@ from app.api.v1.routes.mobile_feed import (
     _for_you_product_bucket,
     _product_tie_breaker,
 )
-from app.services.mobile_recommendations import eligible_products, product_score
+from app.services.mobile_recommendations import (
+    coordinate_opening_products,
+    eligible_products,
+    product_score,
+)
 
 
 class MobileFeedHelperTests(unittest.TestCase):
+    @staticmethod
+    def _opening_product(name: str, category: str = "bouquet"):
+        return SimpleNamespace(
+            id=uuid.uuid5(uuid.NAMESPACE_DNS, name),
+            category=category,
+            product_group="floral" if category == "bouquet" else "gifts",
+            product_type=None,
+            name=name,
+            description="",
+            tags=[],
+            occasions=[],
+        )
+
     def test_cursor_round_trip(self):
         self.assertEqual(_decode_cursor(_encode_cursor(37)), 37)
 
@@ -188,6 +206,59 @@ class MobileFeedHelperTests(unittest.TestCase):
         preferred_score = product_score("for-you", preferred, 0.0, 0, categories, now)
         other_score = product_score("for-you", other, 0.0, 0, categories, now)
         self.assertGreater(preferred_score, other_score)
+
+    def test_opening_products_are_distinct_when_nine_bouquets_are_available(self):
+        bouquets = [self._opening_product(f"Bouquet {index}") for index in range(9)]
+        openings = coordinate_opening_products({
+            "new": bouquets,
+            "for-you": bouquets,
+            "explore": bouquets,
+        })
+
+        opening_ids = [product_id for tab in ("new", "for-you", "explore") for product_id in openings[tab]]
+        self.assertEqual(len(opening_ids), 9)
+        self.assertEqual(len(set(opening_ids)), 9)
+        self.assertEqual(openings["new"], [product.id for product in bouquets[:3]])
+
+    def test_opening_products_fill_the_last_slot_with_a_unique_gift(self):
+        bouquets = [self._opening_product(f"Bouquet {index}") for index in range(8)]
+        gift = self._opening_product("Gift set", "gift")
+        rankings = {
+            "new": [*bouquets, gift],
+            "for-you": [*bouquets, gift],
+            "explore": [*bouquets, gift],
+        }
+        openings = coordinate_opening_products(rankings)
+        opening_ids = [product_id for tab in ("new", "for-you", "explore") for product_id in openings[tab]]
+
+        self.assertEqual(len(set(opening_ids)), 9)
+        self.assertIn(gift.id, openings["explore"])
+
+    def test_opening_products_repeat_only_when_seven_products_are_available(self):
+        products = [self._opening_product(f"Bouquet {index}") for index in range(7)]
+        openings = coordinate_opening_products({
+            "new": products,
+            "for-you": products,
+            "explore": products,
+        })
+        opening_ids = [product_id for tab in ("new", "for-you", "explore") for product_id in openings[tab]]
+
+        self.assertEqual(len(opening_ids), 9)
+        self.assertEqual(len(set(opening_ids)), 7)
+
+    def test_new_arrivals_claim_shared_opening_products_before_for_you(self):
+        shared = self._opening_product("Newest personal match")
+        new_only = [self._opening_product(f"New {index}") for index in range(2)]
+        personal_matches = [self._opening_product(f"Match {index}") for index in range(3)]
+        explore = [self._opening_product(f"Explore {index}") for index in range(3)]
+        openings = coordinate_opening_products({
+            "new": [shared, *new_only, *personal_matches, *explore],
+            "for-you": [shared, *personal_matches, *new_only, *explore],
+            "explore": [*explore, shared, *personal_matches, *new_only],
+        })
+
+        self.assertIn(shared.id, openings["new"])
+        self.assertNotIn(shared.id, openings["for-you"])
 
 
 if __name__ == "__main__":

@@ -1,3 +1,4 @@
+import { regularProductIds, hydrateCartItemsFromInventory } from '@/utils/cart-inventory';
 import { Image } from 'expo-image';
 import { router, type Href, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
@@ -47,6 +48,7 @@ import { authenticateWithBiometrics, getLocalAuthenticationEnabled } from '@/ser
 import { getStoreBranch, type StoreBranch } from '@/services/branch-preference';
 import { getCartItems } from '@/services/cart-storage';
 import { createOrdersFromCart } from '@/services/payments-api';
+import { getOrderBundleQuote, type OrderBundleQuote } from '@/services/order-quote-api';
 import { shopApi } from '@/services/shop-api';
 import type { VerifiedAddress } from '@/services/location-api';
 import {
@@ -217,6 +219,16 @@ function formatAccountAddress(address: AccountAddress) {
     .join(', ');
 }
 
+function getAddressBranch(address: Pick<AccountAddress, 'city' | 'province' | 'required_branch'> | null | undefined): StoreBranch | null {
+  if (!address) return null;
+  if (address.required_branch === 'Manila') return 'manila';
+  if (address.required_branch === 'Pampanga') return 'pampanga';
+  const locality = `${address.city} ${address.province}`.toLowerCase();
+  if (/pampanga|angeles|mabalacat|san fernando/.test(locality)) return 'pampanga';
+  if (/metro manila|national capital|\bncr\b|manila|makati|pasay|quezon city|taguig|pasig|mandaluyong|marikina|caloocan|parañaque|paranaque|las piñas|las pinas|valenzuela|malabon|navotas|san juan|pateros|muntinlupa/.test(locality)) return 'manila';
+  return null;
+}
+
 function startOfDay(date: Date) {
   const next = new Date(date);
   next.setHours(0, 0, 0, 0);
@@ -246,6 +258,20 @@ function getFriendlyCheckoutError(error: unknown) {
     return 'Check your internet connection, then try again.';
   }
 
+  if (message.includes('delivery is currently available only within metro manila and pampanga')) {
+    return 'We can deliver only within Metro Manila and Pampanga. Update the address to a supported location or choose pickup.';
+  }
+  if (message.includes('not available for') && message.includes('address')) {
+    return `${error.message} Choose a delivery option that serves this address, or select pickup.`;
+  }
+  if (message.includes('not available in the') || message.includes('insufficient stock')) {
+    return `${error.message} Change the items or choose the branch that has them in stock.`;
+  }
+  if (message.includes('same-day delivery is unavailable')) return `${error.message} Choose a later delivery date.`;
+  if (message.includes('paymongo') || message.includes('checkout url')) {
+    return 'We could not start secure payment. Please try checkout again or choose another payment option.';
+  }
+
   if (message.includes('standard delivery') || message.includes('lalamove delivery')) {
     return 'That delivery option is not available for this address yet. Choose another option and try again.';
   }
@@ -255,7 +281,7 @@ function getFriendlyCheckoutError(error: unknown) {
   }
 
   if (message.includes('minimum order')) {
-    return 'Your order has not reached the minimum amount for checkout yet. Add another item and try again.';
+    return `${error.message}. Add items to reach the minimum order amount and try again.`;
   }
 
   if (message.includes('cart is empty')) {
@@ -264,6 +290,10 @@ function getFriendlyCheckoutError(error: unknown) {
 
   if (error instanceof ApiError && error.status >= 500) {
     return 'Checkout is temporarily unavailable. Please try again in a moment.';
+  }
+
+  if (error instanceof ApiError && error.status >= 400 && error.status < 500 && !message.includes('request failed with status')) {
+    return `${error.message} Review the address, delivery option, and order details, then try again.`;
   }
 
   return 'Some checkout details could not be accepted. Review your information and try again.';
@@ -309,6 +339,7 @@ export default function CheckoutScreen() {
   const [session, setSession] = useState<AuthSession | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isPaying, setIsPaying] = useState(false);
+  const [bundleQuote, setBundleQuote] = useState<OrderBundleQuote | null>(null);
   const [fulfillmentMethod, setFulfillmentMethod] = useState<FulfillmentMethod>('delivery');
   const [selectedShippingMethodCode, setSelectedShippingMethodCode] = useState('standard');
   const [storeBranch, setCheckoutStoreBranch] = useState<StoreBranch>(
@@ -327,6 +358,8 @@ export default function CheckoutScreen() {
   const [accountAddress, setAccountAddress] = useState<AccountAddress | null>(null);
   const [oneTimeAddress, setOneTimeAddress] = useState<ShippingAddressFormValue | null>(null);
   const [savedAddresses, setSavedAddresses] = useState<AccountAddress[]>([]);
+  const [showAllSavedAddresses, setShowAllSavedAddresses] = useState(false);
+  const [showOtherBranchAddresses, setShowOtherBranchAddresses] = useState(false);
   const [isAddressModalOpen, setIsAddressModalOpen] = useState(false);
   const [isDateModalOpen, setIsDateModalOpen] = useState(false);
   const [isSummaryExpanded, setIsSummaryExpanded] = useState(false);
@@ -374,17 +407,69 @@ export default function CheckoutScreen() {
     selectedDate &&
       !availableDates.some((date) => date.toDateString() === selectedDate.toDateString()),
   );
+  const itemsQuoteSignature = useMemo(
+    () => JSON.stringify(items.map((item) => ({
+      addOns: (item.addOns ?? []).map((addOn) => addOn.id),
+      id: item.product.id,
+      quantity: item.quantity,
+    }))),
+    [items],
+  );
+
+  useEffect(() => {
+    let active = true;
+    if (!items.length) {
+      setBundleQuote(null);
+      return () => {
+        active = false;
+      };
+    }
+
+    const timer = setTimeout(() => {
+      void getOrderBundleQuote({ branch: storeBranch, items })
+        .then((quote) => {
+          if (active) setBundleQuote(quote);
+        })
+        .catch(() => {
+          if (active) setBundleQuote(null);
+        });
+    }, 250);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [items, itemsQuoteSignature, storeBranch]);
 
   const summary = useMemo(() => {
-    const subtotalCents = items.reduce((total, item) => total + item.product.priceCents * item.quantity, 0);
+    const localSubtotalCents = items.reduce((total, item) => total + item.product.priceCents * item.quantity, 0);
+    // Keep the saved cart prices authoritative for subtotal display. Quotes
+    // provide bundle discount details and may not include generated items.
+    const subtotalCents = localSubtotalCents;
     const shippingMethod = displayedShippingMethods.find((method) => method.code === selectedShippingMethodCode);
     const deliveryFee = shippingMethod?.base_rate ?? deliverySettings.delivery_fee;
     const feeCents = fulfillmentMethod === 'delivery' ? Math.round(deliveryFee * 100) : 0;
-    const discountCents = Math.round((appliedVoucher?.discount ?? 0) * 100);
-    return { discountCents, feeCents, subtotalCents, totalCents: Math.max(0, subtotalCents + feeCents - discountCents) };
-  }, [appliedVoucher?.discount, deliverySettings.delivery_fee, displayedShippingMethods, fulfillmentMethod, items, selectedShippingMethodCode]);
+    const voucherDiscountCents = Math.round((appliedVoucher?.discount ?? 0) * 100);
+    const bundleDiscountCents = Math.min(subtotalCents, Math.max(0, Math.round((bundleQuote?.bundleDiscount ?? 0) * 100)));
+    const totalDiscountCents = voucherDiscountCents + bundleDiscountCents;
+    return {
+      bundleDiscountCents,
+      feeCents,
+      subtotalCents,
+      totalCents: Math.max(0, subtotalCents + feeCents - totalDiscountCents),
+      totalDiscountCents,
+      voucherDiscountCents,
+    };
+  }, [appliedVoucher?.discount, bundleQuote, deliverySettings.delivery_fee, displayedShippingMethods, fulfillmentMethod, items, selectedShippingMethodCode]);
   const verifiedDeliveryAddress: VerifiedAddress | null = oneTimeAddress?.verifiedAddress
     ?? (accountAddress?.is_verified ? accountAddress : null);
+  const accountAddressBranch = getAddressBranch(accountAddress);
+  const selectedDeliveryBranch = oneTimeAddress?.verifiedAddress.required_branch === 'Manila'
+    ? 'manila'
+    : oneTimeAddress?.verifiedAddress.required_branch === 'Pampanga'
+      ? 'pampanga'
+      : accountAddressBranch;
+  const addressBranchMismatch = fulfillmentMethod !== 'pickup' && selectedDeliveryBranch !== null && selectedDeliveryBranch !== storeBranch;
   /* Legacy address-summary state from the pre-courier-selection checkout.
      It is retained only during this rebase resolution and is not used by the current UI.
   
@@ -428,22 +513,21 @@ export default function CheckoutScreen() {
     Promise.all([
       getCartItems(),
       getAuthSession(),
-      shopApi.getCatalog().catch(() => null),
       getCheckoutSettings().catch(() => null),
       getStoreBranch(),
     ])
-      .then(async ([cartItems, nextSession, catalog, checkoutSettings, savedStoreBranch]) => {
+      .then(async ([cartItems, nextSession, checkoutSettings, savedStoreBranch]) => {
         if (!active) return;
-        const liveProducts = new Map(catalog?.products.map((product) => [product.id, product]) ?? []);
-        const hydratedItems = cartItems.map((item) => ({
-          ...item,
-          product: liveProducts.get(item.product.id) ?? item.product,
-        }));
-        setItems(selectedIds.size ? hydratedItems.filter((item) => selectedIds.has(item.product.id)) : hydratedItems);
-        setSession(nextSession);
         const resolvedStoreBranch = params.branch === 'pampanga' || params.branch === 'manila'
           ? params.branch
           : savedStoreBranch;
+        const selected = selectedIds.size ? cartItems.filter(item => selectedIds.has(item.product.id)) : cartItems;
+        const live = await shopApi.getProductsById(regularProductIds(selected), resolvedStoreBranch);
+        if (!active) return;
+        const checked = hydrateCartItemsFromInventory(selected, live, { removeUnavailable: true });
+        if (checked.length !== selected.length) throw new Error('Some items are no longer available. Please review your cart.');
+        setItems(checked);
+        setSession(nextSession);
         setCheckoutStoreBranch(resolvedStoreBranch);
         if (checkoutSettings?.delivery) setDeliverySettings(checkoutSettings.delivery);
         const availableShippingMethods = Array.isArray(checkoutSettings?.shipping_methods)
@@ -463,7 +547,9 @@ export default function CheckoutScreen() {
           try {
             const addresses = await addressesApi.list(nextSession.accessToken);
             setSavedAddresses(addresses);
-            savedAddress = addresses.find((address) => address.is_default) ?? addresses[0] ?? null;
+            savedAddress = addresses.find((address) => getAddressBranch(address) === resolvedStoreBranch && address.is_default)
+              ?? addresses.find((address) => getAddressBranch(address) === resolvedStoreBranch)
+              ?? null;
           } catch {
             savedAddress = null;
           }
@@ -479,6 +565,11 @@ export default function CheckoutScreen() {
         setRecipientCountry(nextCountry);
         setRecipientPhone(normalizeLocalPhone(savedPhone, nextCountry.code));
         setDeliveryAddress(savedAddress ? formatAccountAddress(savedAddress) : '');
+      })
+      .catch(error => {
+        if (!active) return;
+        Alert.alert('Checkout unavailable', error instanceof Error ? error.message : 'Please try again.');
+        router.back();
       })
       .finally(() => active && setIsLoading(false));
     return () => {
@@ -518,9 +609,9 @@ export default function CheckoutScreen() {
     animateCheckoutLayout();
     setRecipientType(value);
     if (value === 'myself') {
-      const savedAddress = accountAddress
-        ?? savedAddresses.find((address) => address.is_default)
-        ?? savedAddresses[0]
+      const savedAddress = (accountAddress && getAddressBranch(accountAddress) === storeBranch ? accountAddress : null)
+        ?? savedAddresses.find((address) => getAddressBranch(address) === storeBranch && address.is_default)
+        ?? savedAddresses.find((address) => getAddressBranch(address) === storeBranch)
         ?? null;
       const savedName = savedAddress ? splitRecipientName(savedAddress.recipient_name) : null;
       const savedPhone = savedAddress?.phone ?? session?.user.phone_number ?? '';
@@ -576,6 +667,14 @@ export default function CheckoutScreen() {
   };
 
   const selectSavedAddress = (address: AccountAddress) => {
+    const addressBranch = getAddressBranch(address);
+    if (addressBranch && addressBranch !== storeBranch) {
+      setValidationErrors((current) => ({
+        ...current,
+        address: `This address is in ${addressBranch === 'manila' ? 'Manila' : 'Pampanga'}, but checkout is set to ${storeBranch === 'manila' ? 'Manila' : 'Pampanga'}. Switch stores before ordering to this address.`,
+      }));
+      return;
+    }
     setAccountAddress(address);
     setOneTimeAddress(null);
     setDeliveryAddress(formatAccountAddress(address));
@@ -599,9 +698,12 @@ export default function CheckoutScreen() {
           if (!active) return;
           setSavedAddresses(addresses);
           setAccountAddress((current) => {
-            const refreshedSelection = addresses.find((address) => address.id === current?.id)
+            const currentAddress = addresses.find((address) => address.id === current?.id);
+            const refreshedSelection = (currentAddress && getAddressBranch(currentAddress) === storeBranch ? currentAddress : null)
               ?? (recipientType === 'myself'
-                ? addresses.find((address) => address.is_default) ?? addresses[0] ?? null
+                ? addresses.find((address) => getAddressBranch(address) === storeBranch && address.is_default)
+                  ?? addresses.find((address) => getAddressBranch(address) === storeBranch)
+                  ?? null
                 : current);
 
             if (recipientType === 'myself' && refreshedSelection) {
@@ -624,7 +726,7 @@ export default function CheckoutScreen() {
       return () => {
         active = false;
       };
-    }, [recipientType, session?.accessToken]),
+    }, [recipientType, session?.accessToken, storeBranch]),
   );
 
   const handleContinue = async () => {
@@ -645,7 +747,9 @@ export default function CheckoutScreen() {
       nextErrors.recipient = 'Enter the recipient’s first name, last name, and phone number.';
     }
     if (fulfillmentMethod !== 'pickup') {
-      if (!deliveryAddress.trim()) {
+      if (addressBranchMismatch) {
+        nextErrors.address = `This address is in ${selectedDeliveryBranch === 'manila' ? 'Manila' : 'Pampanga'}, but checkout is set to ${storeBranch === 'manila' ? 'Manila' : 'Pampanga'}. Switch stores before ordering to this address.`;
+      } else if (!deliveryAddress.trim()) {
         nextErrors.address = 'Choose a saved address or add a delivery address.';
       } else if (!verifiedDeliveryAddress?.is_serviceable) {
         nextErrors.address = 'Confirm this address on the map so the rider can find the exact location.';
@@ -796,15 +900,68 @@ export default function CheckoutScreen() {
                 </Pressable>
               </View>
               {savedAddresses.length ? (
-                <View style={styles.savedAddressList}>
-                  {savedAddresses.map((address) => (
-                    <SavedAddressOption
-                      active={accountAddress?.id === address.id && !oneTimeAddress}
-                      address={address}
-                      key={address.id}
-                      onPress={() => selectSavedAddress(address)}
-                    />
-                  ))}
+                <View style={styles.savedAddressSections}>
+                  {(() => {
+                    const availableAddresses = savedAddresses.filter((address) => {
+                      const branch = getAddressBranch(address);
+                      return branch === null || branch === storeBranch;
+                    });
+                    const otherBranchAddresses = savedAddresses.filter((address) => {
+                      const branch = getAddressBranch(address);
+                      return branch !== null && branch !== storeBranch;
+                    });
+                    const visibleAddresses = showAllSavedAddresses ? availableAddresses : availableAddresses.slice(0, 3);
+                    return (
+                      <>
+                        <View style={styles.savedAddressList}>
+                          {visibleAddresses.map((address) => (
+                            <SavedAddressOption
+                              active={accountAddress?.id === address.id && !oneTimeAddress}
+                              address={address}
+                              key={address.id}
+                              onPress={() => selectSavedAddress(address)}
+                            />
+                          ))}
+                          {availableAddresses.length > 3 ? (
+                            <Pressable onPress={() => setShowAllSavedAddresses((current) => !current)} style={styles.addressListToggle}>
+                              <Text style={styles.addressListToggleText}>{showAllSavedAddresses ? 'Show less' : 'Show more'}</Text>
+                              {showAllSavedAddresses ? <ChevronUp color={theme.colors.primary} size={16} /> : <ChevronDown color={theme.colors.primary} size={16} />}
+                            </Pressable>
+                          ) : null}
+                        </View>
+                        {otherBranchAddresses.length ? (
+                          <View style={styles.otherBranchAddressSection}>
+                            <Text style={styles.otherAddressHeading}>Addresses unavailable for this store ({otherBranchAddresses.length})</Text>
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityState={{ expanded: showOtherBranchAddresses }}
+                              onPress={() => setShowOtherBranchAddresses((current) => !current)}
+                              style={styles.addressListToggle}>
+                              <Text style={styles.addressListToggleText}>{showOtherBranchAddresses ? 'Show less' : 'Show more'}</Text>
+                              {showOtherBranchAddresses ? <ChevronUp color={theme.colors.textMuted} size={16} /> : <ChevronDown color={theme.colors.textMuted} size={16} />}
+                            </Pressable>
+                            {showOtherBranchAddresses ? (
+                              <View style={styles.savedAddressList}>
+                                {otherBranchAddresses.map((address) => {
+                                  const addressBranch = getAddressBranch(address);
+                                  return (
+                                    <SavedAddressOption
+                                      active={accountAddress?.id === address.id && !oneTimeAddress}
+                                      address={address}
+                                      disabled
+                                      disabledReason={`Available when ordering from the ${addressBranch === 'manila' ? 'Manila' : 'Pampanga'} store.`}
+                                      key={address.id}
+                                      onPress={() => selectSavedAddress(address)}
+                                    />
+                                  );
+                                })}
+                              </View>
+                            ) : null}
+                          </View>
+                        ) : null}
+                      </>
+                    );
+                  })()}
                 </View>
               ) : (
                 <View style={styles.emptyAddressCard}>
@@ -841,6 +998,7 @@ export default function CheckoutScreen() {
                 ) : null}
               </View>
               {validationErrors.address ? <Text style={styles.fieldError}>{validationErrors.address}</Text> : null}
+              {addressBranchMismatch ? <Text style={styles.fieldError}>This address belongs to the {selectedDeliveryBranch === 'manila' ? 'Manila' : 'Pampanga'} store. Switch checkout stores to order for it.</Text> : null}
             </>
           ) : (
             <View style={styles.contactFields}>
@@ -1043,7 +1201,8 @@ export default function CheckoutScreen() {
                 <View style={styles.divider} />
                 <SummaryRow label={`Subtotal (${items.reduce((total, item) => total + item.quantity, 0)})`} value={formatPhp(summary.subtotalCents)} />
                 {fulfillmentMethod !== 'pickup' ? <SummaryRow label="Delivery fee" value={formatPhp(summary.feeCents)} /> : null}
-                {summary.discountCents > 0 ? <SummaryRow label={`Voucher (${appliedVoucher?.code})`} value={`-${formatPhp(summary.discountCents)}`} /> : null}
+                {bundleQuote?.bundleCampaign && summary.bundleDiscountCents > 0 ? <SummaryRow label={`Bundle discount (${bundleQuote.bundleCampaign.discountPercent}% off)`} value={`-${formatPhp(summary.bundleDiscountCents)}`} /> : null}
+                {summary.voucherDiscountCents > 0 ? <SummaryRow label={`Voucher (${appliedVoucher?.code})`} value={`-${formatPhp(summary.voucherDiscountCents)}`} /> : null}
                 <View style={styles.dashedDivider} />
                 <SummaryRow isTotal label="Total" value={formatPhp(summary.totalCents)} />
               </View>
@@ -1167,20 +1326,26 @@ function ChoiceCard({ active, label, note, onPress }: { active: boolean; label: 
 function SavedAddressOption({
   active,
   address,
+  disabled = false,
+  disabledReason,
   onPress,
 }: {
   active: boolean;
   address: AccountAddress;
+  disabled?: boolean;
+  disabledReason?: string;
   onPress: () => void;
 }) {
   return (
     <Pressable
       accessibilityRole="radio"
-      accessibilityState={{ checked: active }}
+      accessibilityState={{ checked: active, disabled }}
+      disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
         styles.savedAddressCard,
         active && styles.savedAddressCardActive,
+        disabled && styles.disabled,
         pressed && styles.controlPressed,
       ]}>
       <View style={[styles.savedAddressRadio, active && styles.savedAddressRadioActive]}>
@@ -1193,6 +1358,7 @@ function SavedAddressOption({
         </View>
         <Text numberOfLines={2} style={styles.savedAddressText}>{formatAccountAddress(address)}</Text>
         <Text style={styles.savedAddressContact}>{address.recipient_name} · {address.phone}</Text>
+        {disabledReason ? <Text style={styles.fieldError}>{disabledReason}</Text> : null}
       </View>
     </Pressable>
   );
@@ -1415,6 +1581,11 @@ const styles = StyleSheet.create({
   textButton: { paddingHorizontal: 4, paddingVertical: 5 },
   textButtonLabel: { color: theme.colors.primary, fontFamily: Fonts.sansSemiBold, fontSize: 11 },
   savedAddressList: { gap: 8 },
+  savedAddressSections: { gap: 10 },
+  otherBranchAddressSection: { borderColor: theme.colors.border, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 8 },
+  otherAddressHeading: { color: theme.colors.textMuted, fontFamily: Fonts.sansMedium, fontSize: 12, paddingHorizontal: 4 },
+  addressListToggle: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', minHeight: 36, paddingHorizontal: 4 },
+  addressListToggleText: { color: theme.colors.primary, fontFamily: Fonts.sansMedium, fontSize: 12 },
   savedAddressCard: { alignItems: 'flex-start', backgroundColor: '#FAFBFA', borderColor: '#D5DCD7', borderRadius: theme.radius.sm, borderWidth: 1, flexDirection: 'row', gap: 10, padding: 12 },
   savedAddressCardActive: { backgroundColor: theme.colors.greenSoft, borderColor: theme.colors.primary, borderWidth: 1.5 },
   savedAddressRadio: { alignItems: 'center', borderColor: '#AAB5AD', borderRadius: theme.radius.pill, borderWidth: 1.5, height: 21, justifyContent: 'center', marginTop: 1, width: 21 },

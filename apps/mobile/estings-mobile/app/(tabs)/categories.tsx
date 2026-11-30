@@ -1,4 +1,8 @@
+import { SalePriceDetail } from '@/components/sale-price-detail';
+import { getProductDiscountPercent } from '@/constants/shop';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ProductPageFooter } from '@/components/product-page-footer';
+import { useProductPages } from '@/hooks/use-product-pages';
 import { router, type Href } from 'expo-router';
 import { Image } from 'expo-image';
 import {
@@ -36,7 +40,7 @@ import {
   mobileContentService,
   type CategoryBanner,
 } from '@/services/mobile-content-service';
-import { buildDiscoveryProductOrder, createRecommendationSeed } from '@/utils/product-recommendations';
+import { buildDiscoveryProductOrder, buildShopDiscoveryProductOrder, createRecommendationSeed } from '@/utils/product-recommendations';
 import type { CategoryHierarchyGroup } from '@/services/shop-api';
 
 const imageNotFound = require('@/assets/images/default-img/ImageNotFound.webp');
@@ -112,13 +116,10 @@ const branchDetails: Record<StoreBranch, {
 
 export default function CategoriesScreen() {
   const insets = useSafeAreaInsets();
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isRefreshing, setIsRefreshing] = useState(false);
   const [isSearchBarMounted, setIsSearchBarMounted] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [products, setProducts] = useState<Product[]>([]);
   const [categoryBanners, setCategoryBanners] = useState<CategoryBanner[]>([]);
+  const [isMenuLoading, setIsMenuLoading] = useState(false);
   const [categoryHierarchy, setCategoryHierarchy] = useState<CategoryHierarchyGroup[]>([]);
   const [productOrderSeed, setProductOrderSeed] = useState(() => createRecommendationSeed());
   const [query, setQuery] = useState('');
@@ -131,28 +132,8 @@ export default function CategoriesScreen() {
   const categorySheetProgress = useRef(new Animated.Value(0)).current;
   const searchBarProgress = useRef(new Animated.Value(0)).current;
 
-  const loadCatalog = useCallback(async (showRefresh = false) => {
-    if (showRefresh) {
-      setIsRefreshing(true);
-    } else {
-      setIsLoading(true);
-    }
-
-    try {
-      const { products: nextProducts } = await shopApi.getCatalog({
-        branch,
-        forceRefresh: showRefresh,
-      });
-
-      setProducts(nextProducts);
-      setErrorMessage(null);
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : 'Catalog is unavailable.');
-    } finally {
-      setIsLoading(false);
-      setIsRefreshing(false);
-    }
-  }, [branch]);
+  const { products, firstPageSize, isLoading, isRefreshing, error: errorMessage, load, moreError, loadingMore, hasMore } =
+    useProductPages(branch, hasLoadedBranchPreference);
 
   useEffect(() => {
     let active = true;
@@ -189,9 +170,7 @@ export default function CategoriesScreen() {
     };
   }, [branch, hasLoadedBranchPreference]);
 
-  useEffect(() => {
-    void loadCatalog();
-  }, [loadCatalog]);
+
 
   useEffect(() => {
     let active = true;
@@ -214,7 +193,9 @@ export default function CategoriesScreen() {
   useEffect(() => {
     let active = true;
 
-    void shopApi.getCategoryHierarchy({ branch })
+    if (!isCategorySheetMounted) return;
+    setIsMenuLoading(true);
+    void shopApi.getProducts({ branch }).then(items => buildCategoryHierarchyFromProducts(items))
       .then((hierarchy) => {
         if (active) {
           setCategoryHierarchy(hierarchy);
@@ -222,38 +203,34 @@ export default function CategoriesScreen() {
       })
       .catch(() => {
         if (active) {
-          setCategoryHierarchy(buildCategoryHierarchyFromProducts(products));
+          setCategoryHierarchy([]);
         }
-      });
+      }).finally(() => { if (active) setIsMenuLoading(false); });
 
     return () => {
       active = false;
     };
-  }, [branch, products]);
+  }, [branch, isCategorySheetMounted]);
 
   const handleRefreshCatalog = useCallback(() => {
     setProductOrderSeed(createRecommendationSeed());
-    loadCatalog(true);
-  }, [loadCatalog]);
+    load('refresh');
+  }, [load]);
 
-  const filteredProducts = useMemo(() => {
-    return buildDiscoveryProductOrder({
-      products,
-      seed: productOrderSeed,
-    });
-  }, [productOrderSeed, products]);
-  const visibleCategoryHierarchy = useMemo(
-    () => (categoryHierarchy.length > 0 ? categoryHierarchy : buildCategoryHierarchyFromProducts(products)),
-    [categoryHierarchy, products],
-  );
-  const productSections = useMemo(
-    () => buildProductSections(filteredProducts, products, productOrderSeed, visibleCategoryHierarchy),
-    [filteredProducts, productOrderSeed, products, visibleCategoryHierarchy],
-  );
-  const renderableSections = useMemo(
-    () => productSections.filter(shouldRenderProductSection),
-    [productSections],
-  );
+  const catalogRows = useMemo(() => {
+    // Only the opening page is curated. Later pages append below the existing cards.
+    const firstPage = products.slice(0, firstPageSize);
+    const ordered = buildDiscoveryProductOrder({ products: firstPage, seed: productOrderSeed });
+    const sections = buildProductSections(ordered, firstPage, productOrderSeed, buildCategoryHierarchyFromProducts(firstPage));
+    const flashSale = sections.find(section => section.id === 'flash-sale');
+    if (flashSale) flashSale.products = getFlashSaleProducts(products);
+    const rows: Array<(ProductSectionConfig & { products: Product[] }) | { id: string; pair: Product[] }> =
+      sections.filter(shouldRenderProductSection);
+    for (let i = firstPageSize; i < products.length; i += 2) {
+      rows.push({ id: `more-${products[i].id}`, pair: products.slice(i, i + 2) });
+    }
+    return rows;
+  }, [products, firstPageSize, productOrderSeed]);
 
   const handleSubmitSearch = useCallback(() => {
     const nextQuery = query.trim();
@@ -331,6 +308,7 @@ export default function CategoriesScreen() {
   }, [branch]);
 
   const handleSelectBranch = useCallback((nextBranch: StoreBranch) => {
+    setCategoryHierarchy([]);
     setBranch(nextBranch);
     void setStoreBranch(nextBranch);
     setIsBranchPickerOpen(false);
@@ -348,13 +326,22 @@ export default function CategoriesScreen() {
     router.push(buildProductListRoute(category ? { branch, category, title: category } : { branch, title: 'All Products' }));
   }, [branch]);
   const renderCatalogSection = useCallback(
-    ({ item: section }: { item: ProductSectionConfig & { products: Product[] } }) => (
+    ({ item: section }: { item: (typeof catalogRows)[number] }) => 'pair' in section ? (
+      <View style={styles.productGrid}>
+        {section.pair.map(product => <View key={product.id} style={styles.productColumn}><ProductCard product={product} style={styles.productCard} /></View>)}
+        {section.pair.length === 1 && <View style={styles.productColumn} />}
+      </View>
+    ) : (
       <ProductSection
         onViewMore={() =>
           handleOpenProductList(
             section.category
               ? { category: section.category, title: section.title }
-              : { section: section.id as ProductSectionKind, title: section.title },
+              : {
+                section: section.id as ProductSectionKind,
+                title: section.title,
+                discoverySeed: section.id === 'random' ? productOrderSeed : undefined,
+              },
           )
         }
         products={section.products}
@@ -362,12 +349,12 @@ export default function CategoriesScreen() {
         title={section.title}
       />
     ),
-    [handleOpenProductList],
+    [handleOpenProductList, productOrderSeed],
   );
   const listHeader = isLoading ? (
     <CatalogSkeleton />
   ) : errorMessage ? (
-    <CatalogUnavailableState message={errorMessage} onRetry={() => loadCatalog(true)} />
+    <CatalogUnavailableState message={errorMessage} onRetry={() => load('refresh')} />
   ) : (
     <CategoryBannerCarousel banners={categoryBanners} />
   );
@@ -412,6 +399,7 @@ export default function CategoriesScreen() {
 
       {isCategorySheetMounted ? (
         <CategorySelectorSheet
+          loading={isMenuLoading}
           hierarchy={categoryHierarchy}
           isOpen={isCategorySheetOpen}
           onClose={handleCloseCategorySheet}
@@ -427,10 +415,13 @@ export default function CategoriesScreen() {
       />
 
       <FlatList
-        data={isLoading || errorMessage ? [] : renderableSections}
+        data={isLoading || errorMessage ? [] : catalogRows}
         keyExtractor={(section) => section.id}
         ListEmptyComponent={listEmpty}
         ListHeaderComponent={listHeader}
+        onEndReached={() => { if (!moreError) void load('more'); }}
+        onEndReachedThreshold={0.4}
+        ListFooterComponent={!isLoading && !errorMessage && products.length > 0 ? <ProductPageFooter loading={loadingMore} more={hasMore} failed={moreError} onLoad={() => void load('more')} /> : null}
         initialNumToRender={Platform.OS === 'android' ? 3 : 4}
         maxToRenderPerBatch={Platform.OS === 'android' ? 2 : 3}
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefreshCatalog} tintColor={theme.colors.primary} />}
@@ -584,6 +575,7 @@ function BranchPopover({
 }
 
 function CategorySelectorSheet({
+  loading,
   hierarchy,
   isOpen,
   onClose,
@@ -591,6 +583,7 @@ function CategorySelectorSheet({
   progress,
 }: {
   hierarchy: CategoryHierarchyGroup[];
+  loading: boolean;
   isOpen: boolean;
   onClose: () => void;
   onSelectCategory: (category?: string) => void;
@@ -645,7 +638,7 @@ function CategorySelectorSheet({
               </View>
             ))
           ) : (
-            <Text style={styles.categoryEmptyText}>Categories are unavailable.</Text>
+            <Text style={styles.categoryEmptyText}>{loading ? 'Loading categories…' : 'No categories available.'}</Text>
           )}
         </ScrollView>
       </Animated.View>
@@ -823,6 +816,7 @@ function ProductAppendLoader() {
 type ProductListRouteParams = {
   branch?: StoreBranch;
   category?: string;
+  discoverySeed?: string;
   group?: 'occasions';
   section?: ProductSectionKind;
   title: string;
@@ -888,9 +882,9 @@ function FloatingSearchBar({
             <X size={theme.icon.sm} color={theme.colors.textMuted} />
           </Pressable>
         ) : null}
-        <Pressable accessibilityLabel="Close search" accessibilityRole="button" hitSlop={8} onPress={onClose}>
+        {!value && <Pressable accessibilityLabel="Close search" accessibilityRole="button" hitSlop={8} onPress={onClose}>
           <X size={theme.icon.sm} color={theme.colors.textMuted} />
-        </Pressable>
+        </Pressable>}
       </View>
     </Animated.View>
   );
@@ -972,6 +966,7 @@ function FlashSaleSkeletonPreview() {
 function FlashSaleProductCard({ product }: { product: Product }) {
   const isSoldOut = (product.stock ?? 0) <= 0;
   const originalPrice = product.originalPriceCents && product.originalPriceCents > product.priceCents ? product.originalPriceCents : undefined;
+  const discountPercent = getProductDiscountPercent(product);
   const description = product.description?.trim() || product.categoryName || product.productType || product.productGroup || product.tag;
 
   return (
@@ -998,7 +993,7 @@ function FlashSaleProductCard({ product }: { product: Product }) {
         </Text>
         <View style={styles.flashSalePriceRow}>
           <Text style={styles.flashSaleCardPrice}>{formatPhp(product.priceCents)}</Text>
-          {originalPrice ? <Text style={styles.flashSaleOriginalPrice}>{formatPhp(originalPrice)}</Text> : null}
+          <SalePriceDetail originalPrice={originalPrice ? formatPhp(originalPrice) : undefined} percent={discountPercent} />
         </View>
         <Text numberOfLines={2} style={styles.flashSaleCardMeta}>
           {description}
@@ -1218,17 +1213,14 @@ function getProductsForSection(sectionId: ProductSectionKind, products: Product[
     case 'new-arrivals':
       return products.filter(isNewArrivalProduct);
     case 'random':
-      return [...products].sort(
-        (first, second) =>
-          getStableRandomValue(`${seed}:discover:${first.id}`) - getStableRandomValue(`${seed}:discover:${second.id}`),
-      );
+      return buildShopDiscoveryProductOrder({ products, seed });
     default:
       return products;
   }
 }
 
 function getFlashSaleProducts(products: Product[]) {
-  return products.filter((product) => isActiveProduct(product) && isFlashSaleProduct(product));
+  return products.filter((product) => isFlashSaleProduct(product));
 }
 
 function prioritizeProductsWithImages(products: Product[]) {
@@ -1240,22 +1232,9 @@ function hasProductImage(product: Product) {
 }
 
 function isFlashSaleProduct(product: Product) {
-  const metadata = product as Product & { isFlashSale?: boolean; isPromoted?: boolean };
-  const searchableText = [product.name, product.description, product.categoryName, product.productGroup, product.productType, product.tag]
-    .filter(Boolean)
-    .join(' ');
-
-  return Boolean(
-    (product.originalPriceCents && product.originalPriceCents > product.priceCents) ||
-      metadata.isFlashSale ||
-      metadata.isPromoted ||
-      /\b(flash\s*sale|promo|promoted|discount|sale)\b/i.test(searchableText),
-  );
+  return getProductDiscountPercent(product) > 0;
 }
 
-function isActiveProduct(product: Product) {
-  return product.isActive !== false;
-}
 
 function isFeaturedProduct(product: Product) {
   const metadata = product as Product & { featured?: boolean; isFeatured?: boolean };
@@ -1278,17 +1257,6 @@ function splitIntoColumns<T>(items: T[]) {
   ];
 }
 
-function getStableRandomValue(value: string) {
-  let hash = 2166136261;
-
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-
-  return (Math.abs(hash) % 10000) / 10000;
-}
-
 function buildProductListRoute(params: ProductListRouteParams) {
   const searchParams = new URLSearchParams();
 
@@ -1301,6 +1269,10 @@ function buildProductListRoute(params: ProductListRouteParams) {
 
   if (params.category) {
     searchParams.set('category', params.category);
+  }
+
+  if (params.discoverySeed) {
+    searchParams.set('discoverySeed', params.discoverySeed);
   }
 
   if (params.group) {
@@ -1957,13 +1929,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '800',
     lineHeight: 19,
-  },
-  flashSaleOriginalPrice: {
-    color: theme.colors.textMuted,
-    fontSize: 12,
-    fontWeight: '600',
-    lineHeight: 16,
-    textDecorationLine: 'line-through',
   },
   flashSaleCardMeta: {
     color: theme.colors.textMuted,

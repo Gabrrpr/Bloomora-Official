@@ -27,6 +27,7 @@ export type BackendProduct = {
   is_available?: boolean | null;
   is_customization_material?: boolean | null;
   is_visible?: boolean | null;
+  flash_sale_discount_percent?: number | null;
   is_flash_sale?: boolean | null;
   is_promoted?: boolean | null;
   name: string;
@@ -101,8 +102,8 @@ type CatalogRequestOptions = {
 };
 
 const productCacheDurationMs = 30_000;
-let productCache: { products: Product[]; storedAt: number } | null = null;
-let productRequest: Promise<Product[]> | null = null;
+const productCaches = new Map<string, { products: Product[]; storedAt: number }>();
+const productRequests = new Map<string, Promise<Product[]>>();
 let customizationMaterialCache: { ids: Set<string>; storedAt: number } | null = null;
 let customizationMaterialRequest: Promise<Set<string>> | null = null;
 
@@ -205,6 +206,7 @@ export function mapBackendProduct(product: BackendProduct): Product {
     branches: normalizedBranches,
     categoryId: toCategoryId(category),
     categoryName: toTitleCase(category),
+    catalogCategory: category,
     createdAt: product.created_at || undefined,
     description: product.description || undefined,
     careGuide: normalizeCareGuide(product.care_guide),
@@ -212,6 +214,7 @@ export function mapBackendProduct(product: BackendProduct): Product {
     imageUrl: normalizeImageUrl(product.image_url),
     isActive: product.is_available !== false,
     isVisible: product.is_visible === true,
+    flashSaleDiscountPercent: Number(product.flash_sale_discount_percent ?? 0),
     isFlashSale: product.is_flash_sale === true,
     isPromoted: product.is_promoted === true,
     name: product.name,
@@ -230,7 +233,6 @@ function isCustomerCatalogProduct(product: BackendProduct) {
   const status = product.status?.trim().toLowerCase();
 
   return (
-    product.is_available !== false &&
     product.is_customization_material !== true &&
     product.is_visible === true &&
     category !== 'advertisement' &&
@@ -360,7 +362,7 @@ function isLikelyNonFloralCategory(category: string) {
 }
 
 function buildCatalogPath(options: CatalogRequestOptions = {}) {
-  const params = new URLSearchParams();
+  const params = new URLSearchParams({ include_sold_out: 'true' });
 
   if (options.branch && options.branch !== 'all') {
     params.set('branch', options.branch);
@@ -372,14 +374,8 @@ function buildCatalogPath(options: CatalogRequestOptions = {}) {
 }
 
 async function fetchBackendProducts(options: CatalogRequestOptions = {}) {
-  const [products, customizationMaterialIds] = await Promise.all([
-    apiFetch<BackendProduct[]>(buildCatalogPath(options)),
-    getCustomizationMaterialIds(options.forceRefresh),
-  ]);
-  return products
-    .filter((product) => (
-      isCustomerCatalogProduct(product) && !customizationMaterialIds.has(product.id)
-    ))
+  const products = await apiFetch<BackendProduct[]>(buildCatalogPath(options));
+  return products.filter(isCustomerCatalogProduct)
     .map(mapBackendProduct)
     .sort((first, second) => {
       const imagePriority = Number(Boolean(second.imageUrl)) - Number(Boolean(first.imageUrl));
@@ -393,36 +389,16 @@ async function fetchBackendProducts(options: CatalogRequestOptions = {}) {
 }
 
 async function getBackendProducts(options: CatalogRequestOptions = {}) {
-  const now = Date.now();
-  const canUseCache = !options.forceRefresh && (!options.branch || options.branch === 'all');
-
-  if (canUseCache && productCache && now - productCache.storedAt < productCacheDurationMs) {
-    return productCache.products;
-  }
-
-  if (canUseCache && productRequest) {
-    return productRequest;
-  }
-
-  const request = fetchBackendProducts(options)
-    .then((products) => {
-      if (!options.branch || options.branch === 'all') {
-        productCache = {
-          products,
-          storedAt: Date.now(),
-        };
-      }
-
-      return products;
-    })
-    .finally(() => {
-      productRequest = null;
-    });
-
-  if (canUseCache) {
-    productRequest = request;
-  }
-
+  const key = options.branch ?? 'all';
+  const cached = productCaches.get(key);
+  if (!options.forceRefresh && cached && Date.now() - cached.storedAt < productCacheDurationMs) return cached.products;
+  const pending = productRequests.get(key);
+  if (pending) return pending;
+  const request = fetchBackendProducts(options).then(products => {
+    productCaches.set(key, { products, storedAt: Date.now() });
+    return products;
+  }).finally(() => productRequests.delete(key));
+  productRequests.set(key, request);
   return request;
 }
 
@@ -447,6 +423,53 @@ export const shopSnapshot = {
 };
 
 export const shopApi = {
+  async getProductPage(branch: CatalogRequestOptions['branch'], offset: number, category = '') {
+    const params = new URLSearchParams({ include_sold_out: 'true', limit: '8', offset: String(offset), paginated: 'true', sort: 'latest' });
+    if (branch && branch !== 'all') params.set('branch', branch);
+    if (category) params.set('category', category);
+    const page = await apiFetch<{ items: BackendProduct[]; has_more: boolean }>(`/products/?${params}`);
+    return {
+      products: page.items.filter(isCustomerCatalogProduct).map(mapBackendProduct),
+      next: page.has_more && page.items.length ? offset + page.items.length : null,
+    };
+  },
+  async getSuggestions(branch: 'manila' | 'pampanga', categories: string[], excluded: Set<string>) {
+    const names = [...new Set(categories.map(name => name.trim().toLowerCase()).filter(Boolean))];
+    async function candidates(category: string) {
+      let offset: number | null = 0;
+      while (offset !== null) {
+        const page = await shopApi.getProductPage(branch, offset, category);
+        const matches = page.products.filter(product => !excluded.has(product.id) && (product.stock ?? 0) > 0);
+        if (matches.length) return matches;
+        offset = page.next;
+      }
+      return [];
+    }
+    const matches = (await Promise.all(names.map(candidates))).flat();
+    return matches.length ? matches : candidates('');
+  },
+  async getProductDetails(id: string, branch: 'manila' | 'pampanga') {
+    const row = await apiFetch<BackendProduct>(`/products/${encodeURIComponent(id)}?branch=${branch}`);
+    if (row.is_visible !== true || row.is_customization_material || row.status === 'inactive') return undefined;
+    return mapBackendProduct(row);
+  },
+  async getProductsById(ids: string[], branch: 'manila' | 'pampanga') {
+    const products: Product[] = [];
+    const uniqueIds = Array.from(new Set(ids));
+    for (let index = 0; index < uniqueIds.length; index += 4) {
+      const batch = await Promise.all(uniqueIds.slice(index, index + 4).map(async (id) => {
+        try {
+          const product = await apiFetch<BackendProduct>(`/products/${encodeURIComponent(id)}?branch=${branch}`);
+          return isCustomerCatalogProduct(product) ? mapBackendProduct(product) : null;
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 404) return null;
+          throw error;
+        }
+      }));
+      products.push(...batch.filter((product): product is Product => product !== null));
+    }
+    return products;
+  },
   async getProducts(options?: CatalogRequestOptions) {
     try {
       return await getBackendProducts(options);
@@ -464,11 +487,9 @@ export const shopApi = {
     }
   },
   async getAddOns(options?: CatalogRequestOptions) {
-    const products = await getBackendProducts(options);
-    return products.filter((product) => {
-      const category = product.categoryName?.trim().toLowerCase();
-      return category === 'add on' || category === 'add-on' || category === 'addon';
-    });
+    const query = options?.branch ? `?branch=${options.branch}` : '';
+    const products = await apiFetch<BackendProduct[]>(`/products/add-ons${query}`);
+    return products.filter(product => isCustomerCatalogProduct(product) && product.is_available !== false).map(mapBackendProduct);
   },
   async getProductRating(productId: string): Promise<ProductRatingSummary> {
     try {

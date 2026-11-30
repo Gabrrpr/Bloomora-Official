@@ -1,10 +1,11 @@
+import { SalePriceDetail } from '@/components/sale-price-detail';
 import { router } from 'expo-router';
 import { Image } from 'expo-image';
 import { Star } from 'lucide-react-native';
 import { memo, useCallback, useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { formatPhp, type Product } from '@/constants/shop';
+import { formatPhp, getProductDiscountPercent, type Product } from '@/constants/shop';
 import { Fonts, theme } from '@/constants/theme';
 
 const imageNotFound = require('@/assets/images/default-img/ImageNotFound.webp');
@@ -25,29 +26,19 @@ export const ProductCard = memo(function ProductCard({ product, style }: Product
   const display = useMemo(() => {
     const isSoldOut = (product.stock ?? 0) <= 0;
     const hasSalePrice = Boolean(product.originalPriceCents && product.originalPriceCents > product.priceCents);
-    const discountPercent =
-      hasSalePrice && product.originalPriceCents
-        ? Math.round(((product.originalPriceCents - product.priceCents) / product.originalPriceCents) * 100)
-        : 0;
+    const discountPercent = getProductDiscountPercent(product);
     const averageRating = Math.max(0, Math.min(5, Number(product.averageRating ?? 0)));
     const reviewCount = Math.max(0, Number(product.reviewCount ?? 0));
 
     return {
       averageRating,
       discountPercent,
-      hasSalePrice,
       isSoldOut,
       price: formatPhp(product.priceCents),
       originalPrice: hasSalePrice && product.originalPriceCents ? formatPhp(product.originalPriceCents) : '',
       reviewCount,
     };
-  }, [
-    product.averageRating,
-    product.originalPriceCents,
-    product.priceCents,
-    product.reviewCount,
-    product.stock,
-  ]);
+  }, [product]);
   const handlePress = useCallback(() => {
     router.push(`/product-details?id=${encodeURIComponent(product.id)}`);
   }, [product.id]);
@@ -78,20 +69,13 @@ export const ProductCard = memo(function ProductCard({ product, style }: Product
           <Text style={styles.soldOutText}>Sold out</Text>
         </View>
       ) : null}
-      {display.hasSalePrice ? (
-        <View style={styles.discountBadge}>
-          <Text style={styles.discountText}>-{display.discountPercent}%</Text>
-        </View>
-      ) : null}
       <View style={styles.body}>
         <Text numberOfLines={2} style={styles.name}>
           {product.name}
         </Text>
         <View style={styles.priceRow}>
           <Text style={styles.price}>{display.price}</Text>
-          {display.originalPrice ? (
-            <Text style={styles.originalPrice}>{display.originalPrice}</Text>
-          ) : null}
+          <SalePriceDetail originalPrice={display.originalPrice} percent={display.discountPercent} />
         </View>
         <View style={styles.ratingRow}>
           <View style={styles.stars}>
@@ -147,21 +131,6 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.sansSemiBold,
     fontSize: 11,
   },
-  discountBadge: {
-    backgroundColor: '#006B4B',
-    borderRadius: 6,
-    paddingHorizontal: 7,
-    paddingVertical: 4,
-    position: 'absolute',
-    right: theme.spacing.sm,
-    top: theme.spacing.sm,
-  },
-  discountText: {
-    color: theme.colors.white,
-    fontFamily: Fonts.sansBold,
-    fontSize: 11,
-    lineHeight: 13,
-  },
   body: {
     gap: 4,
     padding: theme.spacing.sm,
@@ -184,13 +153,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 6,
-  },
-  originalPrice: {
-    color: theme.colors.textMuted,
-    fontFamily: Fonts.sansMedium,
-    fontSize: 12,
-    lineHeight: 16,
-    textDecorationLine: 'line-through',
   },
   ratingRow: {
     alignItems: 'center',

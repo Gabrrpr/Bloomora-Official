@@ -1398,6 +1398,12 @@ async def create_order(
     )
     if raw_branch not in {"Manila", "Pampanga"}:
         raise HTTPException(status_code=400, detail="Select either the Manila or Pampanga branch.")
+    requested_branch = str(payload.get("branch_name") or payload.get("branch") or "").strip().title()
+    if fulfillment_method in {"delivery", "lalamove"} and requested_branch in {"Manila", "Pampanga"} and requested_branch != raw_branch:
+        raise HTTPException(
+            status_code=400,
+            detail=f"This delivery address is in {raw_branch}, but checkout is set to the {requested_branch} branch. Switch stores before placing the order.",
+        )
     if shipping_method and fulfillment_method != "pickup" and not _shipping_method_supports_branch(shipping_method, raw_branch):
         raise HTTPException(
             status_code=400,

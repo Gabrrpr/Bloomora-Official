@@ -244,7 +244,7 @@ export function ChatFloatingBubble() {
             setIsHidden(false);
           }
           setIsAuthChecked(true);
-          getChatHistory({ session, userId: chat.id })
+          getChatHistory({ session, userId: chat.id, staffOnly: true, limit: 1 })
             .then((history) => {
               const latestStaffMessage = [...history]
                 .reverse()
@@ -321,7 +321,7 @@ export function ChatFloatingBubble() {
     connect();
 
     const pollTimer = setInterval(() => {
-      getChatHistory({ session: chatSession.session, userId: chatSession.userId })
+      getChatHistory({ session: chatSession.session, userId: chatSession.userId, staffOnly: true })
         .then((history) => {
           const staffMessages = history.filter((message) => message.sender !== 'customer');
           const lastSeenIndex = staffMessages.findIndex((message) => message.id === lastStaffMessageIdRef.current);
@@ -352,7 +352,7 @@ export function ChatFloatingBubble() {
       placeBubbleOnNearestSide();
 
       if (chatSession) {
-        getChatHistory({ session: chatSession.session, userId: chatSession.userId })
+        getChatHistory({ session: chatSession.session, userId: chatSession.userId, staffOnly: true, limit: 1 })
           .then((history) => {
             const latestStaffMessage = [...history]
               .reverse()
@@ -653,7 +653,7 @@ export function ChatFloatingBubble() {
             onPress={() => setIsChatOverlayVisible(false)}
           />
           <View style={[styles.chatOverlayPanel, { maxHeight: height - insets.top - insets.bottom - 42, marginBottom: Math.max(12, insets.bottom + 8) }]}>
-            <LiveChatScreen onRequestClose={() => setIsChatOverlayVisible(false)} />
+            {isChatOverlayVisible && <LiveChatScreen onRequestClose={() => setIsChatOverlayVisible(false)} />}
           </View>
         </View>
       </Modal>

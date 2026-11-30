@@ -24,6 +24,7 @@ from app.api.v1.routes import (
     notifications,
     mobile_feed,
     mobile_content,
+    customer_announcements,
     faqs,
     chats,
     customization,
@@ -149,6 +150,7 @@ app.include_router(campaigns.router, prefix="/api/v1", tags=["campaigns"])
 app.include_router(commerce.router, prefix="/api/v1")
 app.include_router(mobile_feed.router, prefix="/api/v1")
 app.include_router(mobile_content.router, prefix="/api/v1")
+app.include_router(customer_announcements.router, prefix="/api/v1")
 app.include_router(faqs.router, prefix="/api/v1")
 app.include_router(upload.router, prefix="/api/v1")
 app.include_router(recommendations.router, prefix="/api/v1/recommendations", tags=["Recommendations"])

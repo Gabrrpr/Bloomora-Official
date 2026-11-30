@@ -6,6 +6,7 @@ export type Product = {
   careGuide?: string[];
   name: string;
   originalPriceCents?: number;
+  flashSaleDiscountPercent?: number;
   priceCents: number;
   reviewCount?: number;
   tag: string;
@@ -16,6 +17,7 @@ export type Product = {
   isPromoted?: boolean;
   categoryId: string;
   categoryName?: string;
+  catalogCategory?: string;
   branch?: 'all' | 'manila' | 'pampanga' | string;
   branches?: string[];
   createdAt?: string;
@@ -23,6 +25,14 @@ export type Product = {
   productType?: string;
   stock?: number;
 };
+
+export function getProductDiscountPercent(product: Product) {
+  const percent = product.flashSaleDiscountPercent;
+  if (percent && percent > 0 && percent <= 100) return Math.round(percent);
+  const original = product.originalPriceCents;
+  if (!original || original <= product.priceCents) return 0;
+  return Math.round((1 - product.priceCents / original) * 100);
+}
 
 export type ProductColor = {
   hex: string;

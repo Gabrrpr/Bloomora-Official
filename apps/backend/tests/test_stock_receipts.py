@@ -13,6 +13,12 @@ class _LockedQuery:
     def filter(self, *args, **kwargs):
         return self
 
+    def order_by(self, *columns):
+        return self
+
+    def all(self):
+        return []  # No wishlisted products in this receipt fixture.
+
     def with_for_update(self):
         return self
 
@@ -48,6 +54,24 @@ class _ReceiptSession:
 
 
 class StockReceiptTests(unittest.TestCase):
+    def test_wishlist_notification_only_on_zero_to_positive_branch_stock(self):
+        from unittest.mock import MagicMock, patch
+        from app.api.v1.routes.products import _notify_restock
+
+        session = MagicMock()
+        customer = uuid.uuid4()
+        session.query.return_value.filter.return_value = [(customer,)]
+        product = SimpleNamespace(id=uuid.uuid4(), name="Scarlet Harmony", is_visible=True, status=ProductStatusEnum.active)
+        with patch("app.api.v1.routes.products._wishlist_stock", return_value={"manila": 2, "pampanga": 4}):
+            _notify_restock(session, [(product, {"manila": 0, "pampanga": 3})])
+            _notify_restock(session, [(product, {"manila": 2, "pampanga": 4})])
+        session.add.assert_called_once()
+        notification = session.add.call_args.args[0]
+        self.assertEqual(notification.user_id, customer)
+        self.assertEqual(notification.type, "restock")
+        self.assertIn("Manila", notification.message)
+        self.assertNotIn("Pampanga", notification.message)
+
     def test_receipt_increments_only_selected_branch_and_recomputes_total(self):
         product_id = uuid.uuid4()
         product = SimpleNamespace(

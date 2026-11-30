@@ -23,6 +23,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { withCustomizationAvailability } from '@/components/customization-availability';
+import { BoxPlacement, reconcileBoxSlots, type BoxSlots } from '@/components/box-placement';
 import { AppPageHeader } from '@/components/app-page-header';
 import { GreetingCardComposer } from '@/components/greeting-card-composer';
 import { ProductAddOnSelector } from '@/components/product-add-on-selector';
@@ -34,7 +36,6 @@ import {
   checkAndGenerate,
   getAiUsage,
   getCustomizationProducts,
-  isCustomizationEnabled,
   type AiUsage,
   type CustomizationProduct,
   type GenerationResult,
@@ -118,7 +119,9 @@ const SEARCH_THRESHOLDS: Record<'container' | 'filler' | 'standard', number> = {
   standard: 7,
 };
 
-export default function MixAndMatchScreen() {
+export default withCustomizationAvailability(MixAndMatchScreen);
+
+function MixAndMatchScreen() {
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<ScrollView>(null);
 
@@ -127,7 +130,6 @@ export default function MixAndMatchScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [isGenerating, setIsGenerating] = useState(false);
   const [addingToCart, setAddingToCart] = useState(false);
-  const [customizationEnabled, setCustomizationEnabled] = useState(true);
   const [aiUsage, setAiUsage] = useState<AiUsage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<GenerationResult | null>(null);
@@ -172,9 +174,13 @@ export default function MixAndMatchScreen() {
         .filter((item): item is { product: CustomizationProduct; quantity: number } => Boolean(item.product) && item.quantity > 0),
     [flowerQuantities, products],
   );
+  const [boxSlots, setBoxSlots] = useState<BoxSlots>(() => Array(9).fill(null));
+  useEffect(() => {
+    setBoxSlots(previous => reconcileBoxSlots(previous, selectedFlowers));
+  }, [selectedFlowers]);
   const selectedFillers = useMemo(
-    () => products.filter((item) => selectedFillerIds.has(item.id)),
-    [products, selectedFillerIds],
+    () => selectedArrangement === 'box' ? [] : products.filter((item) => selectedFillerIds.has(item.id)),
+    [products, selectedArrangement, selectedFillerIds],
   );
   const containerProducts = useMemo(() => {
     if (selectedArrangement === 'bouquet') return wrapperProducts;
@@ -241,9 +247,8 @@ export default function MixAndMatchScreen() {
       setError(null);
 
       try {
-        const [session, toggleRes, productRes, usageRes] = await Promise.all([
+        const [session, productRes, usageRes] = await Promise.all([
           getAuthSession(),
-          isCustomizationEnabled().catch(() => ({ enabled: true })),
           getCustomizationProducts(),
           getAiUsage().catch(() => ({ remaining: 5, limit: 5 })),
         ]);
@@ -251,7 +256,6 @@ export default function MixAndMatchScreen() {
         if (!isActive) return;
 
         setIsSignedIn(Boolean(session));
-        setCustomizationEnabled(toggleRes.enabled);
         setProducts(productRes.filter((product) => product.is_available !== false));
         setAiUsage(usageRes);
       } catch (loadError) {
@@ -345,6 +349,10 @@ export default function MixAndMatchScreen() {
   }
 
   function canContinue(key: StepKey) {
+    if (key === 'flowers' && selectedStemCount > selectedArrangementOption.maxStems) {
+      setError(`Reduce your selection to ${selectedArrangementOption.maxStems} stems for this arrangement.`);
+      return false;
+    }
     if (key === 'flowers' && selectedStemCount <= 0) {
       setError('Choose at least one flower to continue.');
       return false;
@@ -404,10 +412,6 @@ export default function MixAndMatchScreen() {
   }
 
   async function handleGenerate() {
-    if (!customizationEnabled) {
-      setError('AI Customization is temporarily disabled during peak seasons.');
-      return;
-    }
 
     if (aiUsage && aiUsage.remaining <= 0) {
       setError(`You have reached your daily limit of ${aiUsage.limit} AI generations. Please try again tomorrow.`);
@@ -439,11 +443,21 @@ export default function MixAndMatchScreen() {
         flowers: selectedFlowers,
       });
       const data = await checkAndGenerate({
+        ...(selectedArrangement === 'box' && {
+          arrangement_type: 'box' as const,
+          selected_items: [
+            ...selectedFlowers.map(({ product, quantity }) => ({ product_id: product.id, quantity })),
+            ...selectedFillers.map(product => ({ product_id: product.id, quantity: 1 })),
+            { product_id: selectedContainer.id, quantity: 1 },
+            ...(selectedAccessory ? [{ product_id: selectedAccessory.id, quantity: 1 }] : []),
+          ],
+          box_positions: boxSlots.flatMap((id, hole) => id ? [{ hole, product_id: id }] : []),
+        }),
         flower_id: primaryFlower?.id,
         prompt_text: promptText,
         accessory_id: selectedAccessory?.id,
         vase_id: selectedArrangement === 'vase' ? selectedContainer.id : undefined,
-        wrapping_id: selectedArrangement === 'bouquet' ? selectedContainer.id : undefined,
+        wrapping_id: selectedArrangement !== 'vase' ? selectedContainer.id : undefined,
       });
 
       if (data.success) {
@@ -761,30 +775,34 @@ export default function MixAndMatchScreen() {
                         <Text style={styles.emptyText}>No main flowers match your search.</Text>
                       ) : null}
 
-                      <ProductSectionHeader title="Filler" subtitle="Optional greenery and texture for the arrangement." />
-                      <View style={styles.productGrid}>
-                        {visibleFillerProducts.map((product) => (
-                          <InventoryCard
-                            key={product.id}
-                            onPress={() => {
-                              setError(null);
-                              setSelectedFillerIds((current) => {
-                                const next = new Set(current);
-                                if (next.has(product.id)) next.delete(product.id);
-                                else next.add(product.id);
-                                return next;
-                              });
-                            }}
-                            product={product}
-                            selected={selectedFillerIds.has(product.id)}
-                          />
-                        ))}
-                      </View>
-                      {fillerProducts.length === 0 ? (
-                        <Text style={styles.emptyText}>No fillers are available for Mix and Match yet.</Text>
-                      ) : visibleFillerProducts.length === 0 ? (
-                        <Text style={styles.emptyText}>No fillers match your search.</Text>
-                      ) : null}
+                      {selectedArrangement !== 'box' && (
+                        <>
+                          <ProductSectionHeader title="Filler" subtitle="Optional greenery and texture for the arrangement." />
+                          <View style={styles.productGrid}>
+                            {visibleFillerProducts.map((product) => (
+                              <InventoryCard
+                                key={product.id}
+                                onPress={() => {
+                                  setError(null);
+                                  setSelectedFillerIds((current) => {
+                                    const next = new Set(current);
+                                    if (next.has(product.id)) next.delete(product.id);
+                                    else next.add(product.id);
+                                    return next;
+                                  });
+                                }}
+                                product={product}
+                                selected={selectedFillerIds.has(product.id)}
+                              />
+                            ))}
+                          </View>
+                          {fillerProducts.length === 0 ? (
+                            <Text style={styles.emptyText}>No fillers are available for Mix and Match yet.</Text>
+                          ) : visibleFillerProducts.length === 0 ? (
+                            <Text style={styles.emptyText}>No fillers match your search.</Text>
+                          ) : null}
+                        </>
+                      )}
                     </>
                   ) : (
                     <>
@@ -809,6 +827,18 @@ export default function MixAndMatchScreen() {
                           );
                         })}
                       </View>
+                      {activeStep.key === 'container' && selectedArrangement === 'box' && (
+                        <BoxPlacement
+                          slots={boxSlots}
+                          flowers={selectedFlowers}
+                          onSwap={(source, target) => setBoxSlots(previous => {
+                            const next = [...previous];
+                            next[source] = previous[target];
+                            next[target] = previous[source];
+                            return next;
+                          })}
+                        />
+                      )}
                       {stepProducts.length === 0 ? (
                         activeStep.key === 'container' ? <EmptyContainerState /> : <Text style={styles.emptyText}>No accessories are available yet. You can continue without one.</Text>
                       ) : visibleStepProducts.length === 0 ? (
@@ -855,7 +885,7 @@ function getSteps(arrangement: ArrangementOption): { description: string; key: S
       title: 'Choose your arrangement',
     },
     {
-      description: `Choose the main flower, then add optional fillers. ${arrangement.label} supports ${arrangement.maxStems} stems.`,
+      description: arrangement.id === 'box' ? 'Choose up to 9 stems, one for each hole in your box.' : `Choose the main flower, then add optional fillers. ${arrangement.label} supports ${arrangement.maxStems} stems.`,
       key: 'flowers',
       label: 'Flowers',
       title: 'Select flowers',
@@ -1438,7 +1468,8 @@ function buildPrompt({
         : `arranged in ${container.name} flower box`;
   const accessoryText = accessory ? `finished with ${accessory.name}` : 'with no ribbon or accessory';
 
-  return `A custom Mix and Match ${arrangement.label}: ${flowerText}, ${fillerText}, ${containerText}, ${accessoryText}. Ultra-realistic florist product photo, clean studio lighting, elegant composition, natural textures, front-facing arrangement, no top-down view.`;
+  const view = arrangement.id === 'box' ? 'top-down view of the selected hole layout' : 'front-facing arrangement, no top-down view';
+  return `A custom Mix and Match ${arrangement.label}: ${flowerText}, ${fillerText}, ${containerText}, ${accessoryText}. Ultra-realistic florist product photo, clean studio lighting, elegant composition, natural textures, ${view}.`;
 }
 
 const softOutline = 'rgba(218, 222, 218, 0.72)';

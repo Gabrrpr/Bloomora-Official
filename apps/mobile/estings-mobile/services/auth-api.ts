@@ -276,6 +276,14 @@ export async function sendForgotPasswordOtp(email: string) {
   });
 }
 
+export async function verifyForgotPasswordOtp(email: string, otp: string) {
+  return apiFetch<AuthMessageResponse>('/auth/forgot-password/verify-otp', {
+    body: JSON.stringify({ email: email.trim(), otp: otp.trim() }),
+    method: 'POST',
+    skipAuthRefresh: true,
+  });
+}
+
 export async function resetForgotPassword({
   email,
   newPassword,

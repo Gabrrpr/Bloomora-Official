@@ -9,6 +9,7 @@ import { Fonts, theme } from '@/constants/theme';
 import { getAuthSession, type AuthSession } from '@/services/auth-session';
 import { getOrderById } from '@/services/orders-api';
 import {
+  getCustomerAnnouncements,
   getNotifications,
   getUnreadNotificationCount,
   markAllNotificationsRead,
@@ -51,13 +52,22 @@ export default function NotificationsScreen() {
     try {
       const nextSession = await getAuthSession();
       setSession(nextSession);
+      // Announcements are optional; a stale backend missing this endpoint must
+      // not prevent order notifications from loading.
+      let announcements: MobileNotification[] = [];
+      try {
+        announcements = await getCustomerAnnouncements();
+      } catch {
+        // Keep the rest of the notifications screen usable without announcements.
+      }
       if (nextSession) {
         const [nextNotifications, nextUnreadCount] = await Promise.all([
           getNotifications({ session: nextSession }),
           getUnreadNotificationCount({ session: nextSession }),
         ]);
-        setNotifications(nextNotifications);
-        setUnreadCount(nextUnreadCount);
+        const combinedNotifications = [...announcements, ...nextNotifications];
+        setNotifications(combinedNotifications);
+        setUnreadCount(nextUnreadCount + announcements.length);
         const nextOrderUpdate = nextNotifications.find((notification) => isOrderUpdate(notification));
         if (nextOrderUpdate?.orderId) {
           try {
@@ -74,13 +84,14 @@ export default function NotificationsScreen() {
           setOrderPreview(null);
         }
       } else {
-        setNotifications([]);
+        setNotifications(announcements);
         setOrderPreview(null);
-        setUnreadCount(0);
+        setUnreadCount(announcements.length);
       }
       setErrorMessage(null);
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : 'Unable to load notifications.');
+    } catch {
+      // Do not expose raw backend responses such as "Not Found" to customers.
+      setErrorMessage('Notifications are temporarily unavailable. Pull down to try again.');
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
@@ -99,15 +110,18 @@ export default function NotificationsScreen() {
   }, [loadSession]);
 
   const handleMarkAllRead = useCallback(async () => {
-    if (!session || unreadCount === 0) return;
-    await markAllNotificationsRead({ session });
+    if (unreadCount === 0) return;
+    if (session) await markAllNotificationsRead({ session });
     setNotifications((current) => current.map((notification) => ({ ...notification, isRead: true })));
     setUnreadCount(0);
   }, [session, unreadCount]);
 
   const handleNotificationPress = useCallback(async (notification: MobileNotification) => {
-    if (session && !notification.isRead) {
+    if (session && !notification.isRead && notification.type !== 'promotion') {
       void markNotificationRead({ notificationId: notification.id, session }).catch(() => {});
+      setNotifications((current) => current.map((item) => item.id === notification.id ? { ...item, isRead: true } : item));
+      setUnreadCount((current) => Math.max(0, current - 1));
+    } else if (notification.type === 'promotion' && !notification.isRead) {
       setNotifications((current) => current.map((item) => item.id === notification.id ? { ...item, isRead: true } : item));
       setUnreadCount((current) => Math.max(0, current - 1));
     }
@@ -132,17 +146,17 @@ export default function NotificationsScreen() {
         </Pressable>
         <Pressable
           accessibilityLabel="Mark all notifications as read"
-          disabled={!session || unreadCount === 0}
+          disabled={unreadCount === 0 || (!session && !notifications.some((notification) => notification.type === 'promotion' && !notification.isRead))}
           hitSlop={8}
           onPress={() => void handleMarkAllRead()}
-          style={[styles.iconButton, (!session || unreadCount === 0) && styles.disabledIconButton]}>
+          style={[styles.iconButton, (unreadCount === 0 || (!session && !notifications.some((notification) => notification.type === 'promotion' && !notification.isRead))) && styles.disabledIconButton]}>
           <CheckCheck size={18} color={theme.colors.textMuted} />
         </Pressable>
       </View>
 
       <View style={styles.header}>
         <Text style={styles.title}>Notifications</Text>
-        <Text style={styles.countText}>{unreadCount} unread</Text>
+        {!isLoading && !errorMessage ? <Text style={styles.countText}>{unreadCount} unread</Text> : null}
       </View>
 
       {errorMessage ? <Text selectable style={styles.errorText}>{errorMessage}</Text> : null}
@@ -150,20 +164,22 @@ export default function NotificationsScreen() {
         <View style={styles.loadingState}>
           <ActivityIndicator color={theme.colors.primary} />
         </View>
-      ) : !session ? (
+      ) : errorMessage && notifications.length === 0 ? null : !session && notifications.length === 0 ? (
         <SignedOutState />
       ) : notifications.length === 0 ? (
         <EmptyNotificationState />
       ) : (
         <>
-          <View style={styles.sectionBlock}>
-            <Text style={styles.sectionTitle}>Order Updates</Text>
-            {orderUpdate ? (
-              <NotificationCard featured notification={orderUpdate} orderPreview={orderPreview} onPress={() => void handleNotificationPress(orderUpdate)} />
-            ) : (
-              <Text style={styles.endText}>No order updates right now.</Text>
-            )}
-          </View>
+          {session ? (
+            <View style={styles.sectionBlock}>
+              <Text style={styles.sectionTitle}>Order Updates</Text>
+              {orderUpdate ? (
+                <NotificationCard featured notification={orderUpdate} orderPreview={orderPreview} onPress={() => void handleNotificationPress(orderUpdate)} />
+              ) : (
+                <Text style={styles.endText}>No order updates right now.</Text>
+              )}
+            </View>
+          ) : null}
 
           <View style={styles.sectionBlock}>
             <Text style={styles.sectionTitle}>Latest Updates</Text>
@@ -214,6 +230,11 @@ function NotificationCard({
       accessibilityRole="button"
       onPress={onPress}
       style={({ pressed }) => [styles.notificationCard, featured && styles.featuredCard, pressed && styles.pressed]}>
+      {notification.type === 'promotion' ? (
+        <View style={styles.promotionIcon}>
+          {notification.image ? <Image contentFit="cover" source={{ uri: notification.image }} style={styles.promotionImage} /> : <Text style={styles.promotionEmoji}>{notification.emoji || '📣'}</Text>}
+        </View>
+      ) : null}
       <View style={styles.notificationCopy}>
         <Text numberOfLines={2} style={styles.notificationTitle}>{notification.title}</Text>
         <Text numberOfLines={featured ? 2 : 3} style={styles.notificationMessage}>{notification.message}</Text>
@@ -402,6 +423,22 @@ const styles = StyleSheet.create({
     minHeight: 96,
     padding: 18,
     position: 'relative',
+  },
+  promotionIcon: {
+    alignItems: 'center',
+    backgroundColor: theme.colors.greenSoft,
+    borderRadius: 12,
+    height: 46,
+    justifyContent: 'center',
+    overflow: 'hidden',
+    width: 46,
+  },
+  promotionImage: {
+    height: '100%',
+    width: '100%',
+  },
+  promotionEmoji: {
+    fontSize: 23,
   },
   notificationCopy: {
     flex: 1,

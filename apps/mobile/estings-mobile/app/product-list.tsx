@@ -1,3 +1,4 @@
+import { getProductDiscountPercent } from '@/constants/shop';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
 import { ArrowLeft, ChevronDown, Search, X } from 'lucide-react-native';
@@ -11,8 +12,10 @@ import { ProductCard } from '@/components/product-card';
 import { occasionAssets, type OccasionAsset } from '@/constants/occasion-assets';
 import { type Product } from '@/constants/shop';
 import { Fonts, theme } from '@/constants/theme';
+import { ProductPageFooter } from '@/components/product-page-footer';
+import { useProductPages } from '@/hooks/use-product-pages';
 import { shopApi } from '@/services/shop-api';
-import { buildDiscoveryProductOrder, createRecommendationSeed } from '@/utils/product-recommendations';
+import { buildDiscoveryProductOrder, buildShopDiscoveryProductOrder, createRecommendationSeed } from '@/utils/product-recommendations';
 
 type ProductSectionKind =
   | 'flash-sale'
@@ -44,15 +47,20 @@ export default function ProductListScreen() {
   const params = useLocalSearchParams<{
     category?: string;
     branch?: 'manila' | 'pampanga';
+    discoverySeed?: string;
     group?: string;
     section?: ProductSectionKind;
     title?: string;
   }>();
-  const seed = useRef(createRecommendationSeed()).current;
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const seed = useRef(
+    typeof params.discoverySeed === 'string' && params.discoverySeed.trim()
+      ? params.discoverySeed
+      : createRecommendationSeed(),
+  ).current;
+  const [fullError, setErrorMessage] = useState<string | null>(null);
+  const [fullLoading, setIsLoading] = useState(true);
   const [openFilter, setOpenFilter] = useState<'sort' | 'budget' | null>(null);
-  const [products, setProducts] = useState<Product[]>([]);
+  const [fullProducts, setProducts] = useState<Product[]>([]);
   const [query, setQuery] = useState('');
   const [selectedBudget, setSelectedBudget] = useState<BudgetOption>('all');
   const [selectedSort, setSelectedSort] = useState<SortOption>('all');
@@ -63,25 +71,26 @@ export default function ProductListScreen() {
   const section = typeof params.section === 'string' ? params.section : undefined;
   const isOccasionIndex = group === 'occasions' && !category && !section;
 
-  const loadProducts = useCallback(async () => {
+  // These views rank or search across the whole result set on the device.
+  const needsFullSet = Boolean(section || group || query.trim() || selectedSort !== 'all' || selectedBudget !== 'all');
+  const pages = useProductPages(params.branch, !needsFullSet, category);
+  const products = needsFullSet ? fullProducts : pages.products;
+  const isLoading = !isOccasionIndex && (needsFullSet ? fullLoading : pages.isLoading);
+  const errorMessage = needsFullSet ? fullError : pages.error;
+  useEffect(() => {
+    if (!needsFullSet || isOccasionIndex) return;
+    let active = true;
     setIsLoading(true);
     setErrorMessage(null);
-
-    try {
-      setProducts(await shopApi.getProducts({ branch: params.branch }));
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : 'Products are unavailable.');
-    } finally {
-      setIsLoading(false);
-    }
-  }, [params.branch]);
-
-  useEffect(() => {
-    void loadProducts();
-  }, [loadProducts]);
+    shopApi.getProducts({ branch: params.branch })
+      .then(items => { if (active) setProducts(items); })
+      .catch(error => { if (active) setErrorMessage(error instanceof Error ? error.message : 'Products are unavailable.'); })
+      .finally(() => { if (active) setIsLoading(false); });
+    return () => { active = false; };
+  }, [params.branch, needsFullSet, isOccasionIndex]);
 
   const baseProducts = useMemo(() => {
-    const orderedProducts = buildDiscoveryProductOrder({ products, seed });
+    const orderedProducts = needsFullSet ? buildDiscoveryProductOrder({ products, seed }) : products;
 
     if (section) {
       return getProductsForSection(section, section === 'flash-sale' ? products : orderedProducts, seed);
@@ -92,7 +101,7 @@ export default function ProductListScreen() {
     }
 
     return orderedProducts;
-  }, [category, products, section, seed]);
+  }, [category, products, section, seed, needsFullSet]);
   const normalizedQuery = query.trim();
   const visibleProducts = useMemo(() => {
     const normalizedSearch = normalizedQuery.toLowerCase();
@@ -250,6 +259,9 @@ export default function ProductListScreen() {
           contentInsetAdjustmentBehavior="automatic"
           data={isLoading || errorMessage ? [] : visibleProducts}
           initialNumToRender={Platform.OS === 'android' ? 8 : 10}
+          onEndReached={() => { if (!needsFullSet && !pages.moreError) void pages.load('more'); }}
+          onEndReachedThreshold={0.4}
+          ListFooterComponent={!needsFullSet && !isLoading && !errorMessage && products.length > 0 ? <ProductPageFooter loading={pages.loadingMore} more={pages.hasMore} failed={pages.moreError} onLoad={() => void pages.load('more')} /> : null}
           key="products"
           keyExtractor={(item) => item.id}
           ListEmptyComponent={listEmpty}
@@ -345,10 +357,7 @@ function getProductsForSection(sectionId: ProductSectionKind, products: Product[
     case 'new-arrivals':
       return products.filter(isNewArrivalProduct);
     case 'random':
-      return [...products].sort(
-        (first, second) =>
-          getStableRandomValue(`${seed}:discover:${first.id}`) - getStableRandomValue(`${seed}:discover:${second.id}`),
-      );
+      return buildShopDiscoveryProductOrder({ products, seed });
     case 'floral-products':
       return products.filter(isFloralProduct);
     case 'non-floral-products':
@@ -359,26 +368,13 @@ function getProductsForSection(sectionId: ProductSectionKind, products: Product[
 }
 
 function getFlashSaleProducts(products: Product[]) {
-  return products.filter((product) => isActiveProduct(product) && isFlashSaleProduct(product));
+  return products.filter((product) => isFlashSaleProduct(product));
 }
 
 function isFlashSaleProduct(product: Product) {
-  const metadata = product as Product & { isFlashSale?: boolean; isPromoted?: boolean };
-  const searchableText = [product.name, product.description, product.categoryName, product.productGroup, product.productType, product.tag]
-    .filter(Boolean)
-    .join(' ');
-
-  return Boolean(
-    (product.originalPriceCents && product.originalPriceCents > product.priceCents) ||
-      metadata.isFlashSale ||
-      metadata.isPromoted ||
-      /\b(flash\s*sale|promo|promoted|discount|sale)\b/i.test(searchableText),
-  );
+  return getProductDiscountPercent(product) > 0;
 }
 
-function isActiveProduct(product: Product) {
-  return product.isActive !== false;
-}
 
 function matchesProductCategory(product: Product, category: string) {
   const normalizedCategory = normalizeValue(category);
@@ -459,17 +455,6 @@ function sortProducts(products: Product[], sort: SortOption) {
   }
 
   return sortedProducts;
-}
-
-function getStableRandomValue(value: string) {
-  let hash = 2166136261;
-
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-
-  return (Math.abs(hash) % 10000) / 10000;
 }
 
 function normalizeValue(value?: string | null) {

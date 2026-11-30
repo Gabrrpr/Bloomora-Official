@@ -221,19 +221,26 @@ function isFloatingTabRoute(name: string): name is FloatingTabRoute {
   return name in tabConfig;
 }
 
+export function getFloatingTabBarBounds(height: number, bottomInset: number) {
+  return {
+    bottom: Math.max(bottomInset + theme.spacing.sm, 14),
+    height: clamp(height * 0.076, 64, 74),
+  };
+}
+
 function getFloatingTabLayout(width: number, height: number, bottomInset: number, itemCount: number) {
   const sidePadding = clamp(width * 0.048, 16, 24);
   const navWidth = clamp(width - sidePadding * 2, 326, 390);
   const containerPadding = clamp(Math.min(width, height) * 0.017, 6, 8);
   const innerWidth = navWidth - containerPadding * 2;
-  const navHeight = clamp(height * 0.076, 64, 74);
+  const { bottom, height: navHeight } = getFloatingTabBarBounds(height, bottomInset);
   const icon = clamp(Math.min(width, height) * 0.056, 20, 23);
   const fontSize = clamp((height / 844) * 11, 10, 11.5);
   const itemWidth = innerWidth / Math.max(itemCount, 1);
   const plateHeight = navHeight - containerPadding * 2;
 
   return {
-    bottom: Math.max(bottomInset + theme.spacing.sm, 14),
+    bottom,
     containerPadding,
     height: navHeight,
     hitSlop: {

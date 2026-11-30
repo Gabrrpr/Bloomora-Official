@@ -210,6 +210,23 @@ export default function AdminPromotions() {
     loadBackendPromos()
   }, [])
 
+  useEffect(() => {
+    api.getCustomerAnnouncements().then(async data => {
+      const remote = Array.isArray(data) ? data : []
+      const cached = loadAnnouncements()
+      if (remote.length === 0 && cached.length > 0) {
+        await api.replaceCustomerAnnouncements(cached)
+        setAnnouncements(cached)
+        return
+      }
+      setAnnouncements(remote)
+      try {
+        localStorage.setItem(ANNOUNCE_KEY, JSON.stringify(remote))
+        window.dispatchEvent(new Event("bloomora:announcement-updated"))
+      } catch { /* ignore */ }
+    }).catch(error => setAnnError(error.message || "Unable to load customer notifications."))
+  }, [])
+
   // Play the entrance animation once on mount, then turn it off.
   useEffect(() => {
     const t = setTimeout(() => setEntered(true), 1500)
@@ -262,12 +279,18 @@ export default function AdminPromotions() {
 
   const persist = (list) => { setVouchers(list); saveVouchers(list) }
 
-  const persistAnnouncements = (list) => {
+  const persistAnnouncements = async (list) => {
     setAnnouncements(list)
     try {
       localStorage.setItem(ANNOUNCE_KEY, JSON.stringify(list))
       window.dispatchEvent(new Event("bloomora:announcement-updated"))
     } catch { /* ignore */ }
+    try {
+      await api.replaceCustomerAnnouncements(list)
+      setAnnError("")
+    } catch (error) {
+      setAnnError(error.message || "Unable to sync customer notifications.")
+    }
   }
 
   const today = useMemo(() => { const d = new Date(); d.setHours(0,0,0,0); return d }, [])
@@ -400,7 +423,7 @@ export default function AdminPromotions() {
     const announcement = announcements.find(item => item.id === id)
     setConfirmation({
       title: "Delete customer notification?",
-      message: `“${announcement?.text || "This notification"}” will be removed from the customer notification bar.`,
+      message: `“${announcement?.text || "This notification"}” will be removed from customer notifications on web and mobile.`,
       confirmLabel: "Delete notification",
       action: async () => {
         persistAnnouncements(announcements.filter(a => a.id !== id))
@@ -1099,7 +1122,7 @@ export default function AdminPromotions() {
         <div className="px-5 py-3.5" style={{ borderBottom: `1px solid ${headerBdr}`, backgroundColor: headerBg }}>
           <p className="text-sm font-semibold" style={{ color: bodyTxt }}>Customer notifications</p>
           <p className="text-xs mt-0.5" style={{ color: mutedTxt }}>
-            These appear in the notification bell on the customer site. Use them for promos, seasonal notices, pre-order reminders, or any update.
+            These appear in the customer notification inbox on web and mobile. Use them for promos, seasonal notices, pre-order reminders, or any update.
           </p>
         </div>
 

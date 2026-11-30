@@ -96,6 +96,8 @@ export type UnavailableItem = {
 };
 
 export type GenerationPayload = {
+  arrangement_type?: ArrangementLimitKey;
+  box_positions?: { hole: number; product_id: string }[];
   accessory_id?: string;
   flower_id?: string;
   prompt_text: string;
@@ -148,6 +150,10 @@ export async function getCustomizationRules(): Promise<CustomizationRules> {
 }
 
 export async function checkAndGenerate(payload: GenerationPayload): Promise<GenerationResult> {
+  const { enabled } = await isCustomizationEnabled();
+  if (enabled !== true) {
+    throw new Error('Custom arrangements are temporarily unavailable.');
+  }
   const token = await getSessionToken();
 
   return apiFetch<GenerationResult>('/customization/check-and-generate', {
@@ -158,7 +164,7 @@ export async function checkAndGenerate(payload: GenerationPayload): Promise<Gene
 }
 
 export async function isCustomizationEnabled(): Promise<{ enabled: boolean }> {
-  return apiFetch<{ enabled: boolean }>('/site-customization/customization/toggle');
+  return apiFetch<{ enabled: boolean }>('/site-customization/customization/toggle', { cache: 'no-store' });
 }
 
 export async function getCustomizationProducts(): Promise<CustomizationProduct[]> {

@@ -105,6 +105,32 @@ const formatPesoAmount = value => Number(value || 0).toLocaleString("en-PH", {
   maximumFractionDigits: 2,
 })
 
+const getFriendlyCheckoutError = error => {
+  const message = String(error?.message || "").trim()
+  const normalized = message.toLowerCase()
+  if (!navigator.onLine || normalized.includes("unable to connect") || normalized.includes("network")) {
+    return "Check your internet connection and try checkout again."
+  }
+  if (normalized.includes("delivery is currently available only within metro manila and pampanga")) {
+    return "We can deliver only within Metro Manila and Pampanga. Update the address to a supported location or choose pickup."
+  }
+  if (normalized.includes("not available for") && normalized.includes("address")) {
+    return `${message} Choose a delivery option that serves this address, or select pickup.`
+  }
+  if (normalized.includes("not available in the") || normalized.includes("insufficient stock")) {
+    return `${message} Change the items or choose the branch that has them in stock.`
+  }
+  if (normalized.includes("minimum order is")) return `${message} Add items to reach the minimum order amount.`
+  if (normalized.includes("same-day delivery is unavailable")) return `${message} Choose a later delivery date.`
+  if (normalized.includes("paymongo") || normalized.includes("checkout url")) {
+    return "We could not start secure payment. Please try checkout again or choose another payment option."
+  }
+  if (/^(api error|request failed|error\s*\d{3})/i.test(message) || !message) {
+    return "We could not place your order. Check your address, delivery option, and item availability, then try again."
+  }
+  return message
+}
+
 export default function Checkout({ onNavigate }) {
   const { user } = useAuth()
   const { branch: activeBranch } = useBranch()
@@ -136,6 +162,8 @@ export default function Checkout({ onNavigate }) {
   const [recipientType, setRecipientType] = useState("myself")
   const [addresses, setAddresses] = useState([])
   const [selectedAddressId, setSelectedAddressId] = useState(null)
+  const [showAllSavedAddresses, setShowAllSavedAddresses] = useState(false)
+  const [showOtherBranchAddresses, setShowOtherBranchAddresses] = useState(false)
   const [loadingAddresses, setLoadingAddresses] = useState(true)
 
   const [showManualModal, setShowManualModal] = useState(false)
@@ -264,11 +292,12 @@ export default function Checkout({ onNavigate }) {
         const res = await api.getAddresses()
         const addrs = res.addresses || []
         setAddresses(addrs)
-        const defaultAddr = addrs.find(a => a.is_default)
+        const branchAddresses = addrs.filter(a => provinceToBranch([a.city, a.province].filter(Boolean).join(", "))?.toLowerCase() === selectedStoreBranch.toLowerCase())
+        const defaultAddr = branchAddresses.find(a => a.is_default)
         if (defaultAddr) {
           setSelectedAddressId(defaultAddr.id)
-        } else if (addrs.length > 0) {
-          setSelectedAddressId(addrs[0].id)
+        } else if (branchAddresses.length > 0) {
+          setSelectedAddressId(branchAddresses[0].id)
         }
       } catch (e) {
         console.error("Failed to load addresses", e)
@@ -277,7 +306,7 @@ export default function Checkout({ onNavigate }) {
       }
     }
     loadAddresses()
-  }, [])
+  }, [selectedStoreBranch])
 
   const subtotal = cartItems.reduce((s, i) => s + Number(i.totalPrice ?? i.price ?? 0) * (i.qty || 1), 0)
   const quoteItems = cartItems.map(item => ({
@@ -506,7 +535,17 @@ export default function Checkout({ onNavigate }) {
       )
   
   const needsBranchConfirm = fulfillmentMethod === "delivery" && selectedStoreBranch && addressBranch && (selectedStoreBranch.toLowerCase() !== addressBranch.toLowerCase())
-  const [branchConfirmOpen, setBranchConfirmOpen] = useState(false)
+  const branchMismatchMessage = needsBranchConfirm
+    ? `This address is in ${addressBranch}, but checkout is set to ${selectedStoreBranch}. Switch stores before ordering to this address.`
+    : ""
+  const availableSavedAddresses = addresses.filter((address) => {
+    const branch = provinceToBranch([address.city, address.province].filter(Boolean).join(", "))
+    return !branch || branch.toLowerCase() === selectedStoreBranch.toLowerCase()
+  })
+  const otherBranchSavedAddresses = addresses.filter((address) => {
+    const branch = provinceToBranch([address.city, address.province].filter(Boolean).join(", "))
+    return branch && branch.toLowerCase() !== selectedStoreBranch.toLowerCase()
+  })
 
   useEffect(() => {
     setGeocodeError("")
@@ -823,41 +862,9 @@ export default function Checkout({ onNavigate }) {
 
     } catch (e) {
       console.error("Checkout Crash:", e);
-      setError(e.message || "Failed to place order. Please try again.");
+      setError(getFriendlyCheckoutError(e));
       setPlacing(false);
     }
-  };
-
-  const proceedAfterBranchConfirm = async () => {
-    setBranchConfirmOpen(false);
-    if (cartItems.length === 0) {
-      setError("Your cart is empty. Please select items from your cart.");
-      return;
-    }
-
-    // Pickup doesn't require an address
-    if (fulfillmentMethod === "delivery") {
-      if (!deliveryDetails.address || !deliveryDetails.phone) {
-        setError("Please select or add a complete delivery address and phone number before placing an order.");
-        return;
-      }
-      if (!selectedShippingMethod) {
-        setError("Please select an available shipping option for this address.");
-        return;
-      }
-      if (!activeDeliveryPin?.lat || !activeDeliveryPin?.lng) {
-        setError(`Please confirm the delivery pin before using ${selectedShippingMethod.courier_name}.`);
-        return;
-      }
-    } else {
-      // pickup
-      if (!deliveryDetails.phone) {
-        setError("Please provide a phone number for pickup.");
-        return;
-      }
-    }
-
-    await executeOrderPlacement();
   };
 
   const handlePlaceOrder = async () => {
@@ -871,6 +878,14 @@ export default function Checkout({ onNavigate }) {
       return;
     }
     if (fulfillmentMethod === "delivery") {
+      if (needsBranchConfirm) {
+        setError(branchMismatchMessage)
+        return
+      }
+      if (!addressBranch) {
+        setError("We can deliver only within Metro Manila and Pampanga. Update the address to a supported location or choose pickup.")
+        return
+      }
       if (!deliveryDetails.address || !deliveryDetails.phone) {
         setError("Please select or add a complete delivery address and phone number.");
         return;
@@ -887,11 +902,6 @@ export default function Checkout({ onNavigate }) {
       setError("Please provide a phone number for pickup.");
       return;
     }
-    if (needsBranchConfirm) {
-      setBranchConfirmOpen(true);
-      return;
-    }
-
     await executeOrderPlacement();
   };
 
@@ -899,38 +909,6 @@ export default function Checkout({ onNavigate }) {
     <div className="min-h-screen bg-[#F7F8FA]">
       <style>{`@keyframes coRise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}`}</style>
       
-      {/* Branch Confirmation Modal */}
-      {branchConfirmOpen && needsBranchConfirm && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setBranchConfirmOpen(false)
-          }}
-        >
-          <div className="bg-white rounded-xl w-full max-w-md p-5 sm:p-6 shadow-xl">
-            <h3 className="text-lg font-semibold text-gray-800 mb-2">Confirm your order branch</h3>
-            <p className="text-sm text-gray-600 mb-4">
-              You were shopping in the <b>{selectedStoreBranch}</b> store, but your delivery address is in <b>{addressBranch}</b>. 
-              We will process this order under our <b>{addressBranch}</b> branch. Are you sure you want to proceed?
-            </p>
-            <div className="flex flex-col sm:flex-row gap-3">
-              <button
-                onClick={() => setBranchConfirmOpen(false)}
-                className="flex-1 py-2.5 text-sm font-semibold border border-gray-200 rounded-lg hover:bg-gray-50 text-gray-600"
-              >
-                Go back
-              </button>
-              <button
-                onClick={proceedAfterBranchConfirm}
-                className="flex-1 py-2.5 text-sm font-semibold text-white rounded-lg bg-[#2E8B34] hover:brightness-105"
-              >
-                Yes, proceed
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
 
         {/* Header */}
@@ -1021,11 +999,12 @@ export default function Checkout({ onNavigate }) {
                     </div>
                   ) : (
                     <div className="space-y-2">
-                      {addresses.map((addr) => (
-                        <div
+                      {(showAllSavedAddresses ? availableSavedAddresses : availableSavedAddresses.slice(0, 3)).map((addr) => (
+                        <button
+                          type="button"
                           key={addr.id}
-                          onClick={() => setSelectedAddressId(addr.id)}
-                          className={`border rounded-lg p-3 cursor-pointer transition ${selectedAddressId === addr.id ? "border-[#2E8B34] bg-[#F0F7F1]" : "border-gray-200 hover:border-gray-300"}`}
+                          onClick={() => { setSelectedAddressId(addr.id); setError("") }}
+                          className={`w-full text-left border rounded-lg p-3 transition cursor-pointer ${selectedAddressId === addr.id ? "border-[#2E8B34] bg-[#F0F7F1]" : "border-gray-200 hover:border-gray-300"}`}
                         >
                           <div className="flex items-start gap-2">
                             <div className="mt-0.5 flex-shrink-0">
@@ -1046,8 +1025,45 @@ export default function Checkout({ onNavigate }) {
                               </p>
                             </div>
                           </div>
-                        </div>
+                        </button>
                       ))}
+                      {availableSavedAddresses.length > 3 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowAllSavedAddresses(current => !current)}
+                          className="w-full py-2 text-xs font-semibold text-[#2E8B34] hover:underline"
+                        >
+                          {showAllSavedAddresses ? "Show less" : "Show more"}
+                        </button>
+                      )}
+                      {otherBranchSavedAddresses.length > 0 && (
+                        <div className="border-t border-gray-100 pt-2">
+                          <p className="text-xs font-semibold text-gray-500 py-1">Addresses unavailable for this store ({otherBranchSavedAddresses.length})</p>
+                          <button
+                            type="button"
+                            aria-expanded={showOtherBranchAddresses}
+                            onClick={() => setShowOtherBranchAddresses(current => !current)}
+                            className="w-full py-2 text-left text-xs font-semibold text-gray-500 hover:text-gray-700"
+                          >
+                            {showOtherBranchAddresses ? "Show less" : "Show more"}
+                          </button>
+                          {showOtherBranchAddresses && (
+                            <div className="space-y-2 mt-1">
+                              {otherBranchSavedAddresses.map(addr => {
+                                const addrBranch = provinceToBranch([addr.city, addr.province].filter(Boolean).join(", "))
+                                return (
+                                  <div key={addr.id} aria-disabled="true" className="border rounded-lg p-3 bg-gray-50 opacity-50 cursor-not-allowed">
+                                    <p className="text-sm font-semibold text-gray-800">{addr.label}</p>
+                                    <p className="text-xs text-gray-700">{addr.recipient_name} · {addr.phone}</p>
+                                    <p className="text-xs text-gray-500 truncate">{addr.street}{addr.barangay ? `, ${addr.barangay}` : ""}, {addr.city}, {addr.province}</p>
+                                    <p className="text-[11px] text-amber-700 mt-1">Available when ordering from the {addrBranch} store.</p>
+                                  </div>
+                                )
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      )}
                       <button
                         onClick={() => {
                           setManualForm(current => ({

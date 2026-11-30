@@ -268,6 +268,57 @@ async function rankProducts(products: Product[], tab: FeedTab) {
     .sort((first, second) => first.bucket - second.bucket || second.score - first.score);
 }
 
+function isBouquetProduct(product: Product) {
+  const terms = getProductTermList(product);
+  return terms.includes('bouquet') || terms.join(' ').includes('bouquet');
+}
+
+function coordinateOpeningProducts(
+  rankings: Record<FeedTab, Awaited<ReturnType<typeof rankProducts>>>,
+  openingSize = 3,
+) {
+  const usedIds = new Set<string>();
+  const openings = {} as Record<FeedTab, string[]>;
+
+  (['new', 'for-you', 'explore'] as FeedTab[]).forEach((tab) => {
+    const selected: string[] = [];
+
+    for (const [preferBouquets, requireUnusedGlobally] of [[true, true], [false, true], [true, false], [false, false]]) {
+      for (const item of rankings[tab]) {
+        if (selected.length >= openingSize) break;
+        if (selected.includes(item.product.id)) continue;
+        if (isBouquetProduct(item.product) !== preferBouquets) continue;
+        if (requireUnusedGlobally && usedIds.has(item.product.id)) continue;
+        selected.push(item.product.id);
+        usedIds.add(item.product.id);
+      }
+      if (selected.length >= openingSize) break;
+    }
+
+    openings[tab] = selected;
+  });
+
+  return openings;
+}
+
+async function rankFeedProducts(products: Product[]) {
+  const rankings = {
+    explore: await rankProducts(products, 'explore'),
+    new: await rankProducts(products, 'new'),
+    'for-you': await rankProducts(products, 'for-you'),
+  } satisfies Record<FeedTab, Awaited<ReturnType<typeof rankProducts>>>;
+  const openings = coordinateOpeningProducts(rankings);
+
+  return (Object.keys(rankings) as FeedTab[]).reduce((result, tab) => {
+    const openingIds = new Set(openings[tab]);
+    const opening = openings[tab]
+      .map((productId) => rankings[tab].find((item) => item.product.id === productId))
+      .filter((item): item is Awaited<ReturnType<typeof rankProducts>>[number] => Boolean(item));
+    result[tab] = [...opening, ...rankings[tab].filter((item) => !openingIds.has(item.product.id))];
+    return result;
+  }, {} as Record<FeedTab, Awaited<ReturnType<typeof rankProducts>>>);
+}
+
 function mapProduct(item: Awaited<ReturnType<typeof rankProducts>>[number]): MockProductFeedEntry {
   const metadata = productMetadata(item.product);
   const rawTags = Array.isArray(metadata.tags)
@@ -352,7 +403,7 @@ export const mockMobileContentService = {
           stock: 12 - index,
         })),
       }));
-    const ranked = await rankProducts(catalog.products, tab);
+    const ranked = (await rankFeedProducts(catalog.products))[tab];
     const posts = mockFeedPosts
       .filter((post) => post.tab === tab && isActiveContent(post, branch))
       .sort((first, second) => first.sortOrder - second.sortOrder)

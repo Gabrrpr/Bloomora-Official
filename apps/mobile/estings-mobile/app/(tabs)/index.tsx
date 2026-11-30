@@ -1,3 +1,4 @@
+import { showAppToast } from '@/components/app-toast';
 import { Image } from 'expo-image';
 import * as NavigationBar from 'expo-navigation-bar';
 import { router, type Href, useFocusEffect } from 'expo-router';
@@ -445,7 +446,7 @@ const ProductFeedCard = memo(function ProductFeedCard({
         return;
       }
       await addCartItem(product, 1);
-      Alert.alert('Added to cart', `${entry.product.name} is now in your cart.`);
+      showAppToast(`${entry.product.name} added to cart.`);
     } catch (error) {
       Alert.alert('Unable to add item', error instanceof Error ? error.message : 'Please try again.');
     }

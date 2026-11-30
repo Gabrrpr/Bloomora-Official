@@ -14,7 +14,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Fonts, theme } from '@/constants/theme';
-import { resetForgotPassword, sendForgotPasswordOtp } from '@/services/auth-api';
+import { resetForgotPassword, sendForgotPasswordOtp, verifyForgotPasswordOtp } from '@/services/auth-api';
 
 type ResetStep = 'email' | 'otp' | 'reset';
 
@@ -43,6 +43,7 @@ export default function ForgotPasswordScreen() {
   }, [resendSeconds, step]);
 
   async function handlePrimaryAction() {
+    if (isSubmitting) return;
     setError(null);
 
     if (step === 'email') {
@@ -55,6 +56,8 @@ export default function ForgotPasswordScreen() {
       try {
         await sendForgotPasswordOtp(email);
         setOtp('');
+        setNewPassword('');
+        setConfirmPassword('');
         setResendSeconds(30);
         setStep('otp');
       } catch (requestError) {
@@ -71,7 +74,15 @@ export default function ForgotPasswordScreen() {
         return;
       }
 
-      setStep('reset');
+      setIsSubmitting(true);
+      try {
+        await verifyForgotPasswordOtp(email, otp);
+        setStep('reset');
+      } catch (requestError) {
+        setError(requestError instanceof Error ? requestError.message : 'Unable to verify reset code. Try again.');
+      } finally {
+        setIsSubmitting(false);
+      }
       return;
     }
 
@@ -94,7 +105,9 @@ export default function ForgotPasswordScreen() {
       });
       router.replace('/login');
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : 'Unable to reset password. Try again.');
+      const message = requestError instanceof Error ? requestError.message : 'Unable to reset password. Try again.';
+      setError(message);
+      if (/invalid or expired reset code/i.test(message)) setStep('otp');
     } finally {
       setIsSubmitting(false);
     }
@@ -109,6 +122,7 @@ export default function ForgotPasswordScreen() {
     setIsSubmitting(true);
     try {
       await sendForgotPasswordOtp(email);
+      setOtp('');
       setResendSeconds(30);
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Unable to resend reset code. Try again.');
@@ -118,6 +132,7 @@ export default function ForgotPasswordScreen() {
   }
 
   function handleBack() {
+    if (isSubmitting) return;
     if (step === 'email') {
       router.back();
       return;
@@ -257,7 +272,7 @@ function AuthField({
 function getStepCopy(step: ResetStep) {
   if (step === 'otp') {
     return {
-      action: 'Continue',
+      action: 'Verify code',
       subtitle: 'Enter the 6-digit code sent to your rider email.',
       title: 'Check your email',
     };

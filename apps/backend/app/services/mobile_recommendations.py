@@ -262,6 +262,11 @@ def product_content(product: Product) -> str:
     return " ".join(normalized_product_terms(product))
 
 
+def is_bouquet_product(product: Product) -> bool:
+    category = str(product.category or "").strip().lower()
+    return category == "bouquet" or "bouquet" in product_content(product)
+
+
 def purchase_similarity_scores(
     products: list[Product],
     purchased_products: list[Product],
@@ -329,39 +334,69 @@ def serialize_product(
     }
 
 
-def rank_mobile_feed_products(
-    db: Session,
+def coordinate_opening_products(
+    ranked_products: dict[str, list[Product]],
+    opening_size: int = 3,
+) -> dict[str, list[uuid.UUID]]:
+    """Assign the first product cards across tabs before rendering any tab.
+
+    New arrivals claim their positions first. The remaining slots favor products
+    not already used by another tab, then bouquets, and finally the existing
+    per-tab ranking. This keeps the opening cards marketable without changing
+    each tab's full ranking farther down the feed.
+    """
+    selected_ids: set[uuid.UUID] = set()
+    openings: dict[str, list[uuid.UUID]] = {}
+
+    for tab in ("new", "for-you", "explore"):
+        selected: list[uuid.UUID] = []
+        rows = ranked_products.get(tab, [])
+
+        for prefer_bouquets, require_unused_globally in (
+            (True, True),
+            (False, True),
+            (True, False),
+            (False, False),
+        ):
+            for product in rows:
+                if len(selected) >= opening_size:
+                    break
+                if product.id in selected:
+                    continue
+                if is_bouquet_product(product) != prefer_bouquets:
+                    continue
+                if require_unused_globally and product.id in selected_ids:
+                    continue
+                selected.append(product.id)
+                selected_ids.add(product.id)
+            if len(selected) >= opening_size:
+                break
+
+        openings[tab] = selected
+
+    return openings
+
+
+def _rank_products_for_tab(
     tab: str,
+    products: list[Product],
     branch: str,
     user: Optional[User],
-) -> list[dict]:
-    if tab not in MOBILE_FEED_TABS:
-        raise ValueError(f"Unsupported mobile feed tab: {tab}")
-
-    now = datetime.now(timezone.utc)
-    products = (
-        db.query(Product)
-        .options(joinedload(Product.inventory))
-        .filter(
-            Product.is_available.is_(True),
-            Product.is_visible.is_(True),
-            Product.status != "inactive",
-        )
-        .all()
-    )
-    ratings = load_ratings(db)
-    preferences = load_user_preferences(db, user)
-    products = eligible_products(products, tab, branch, now)
-    max_sold = max((int(product.sold_count or 0) for product in products), default=0)
+    ratings: dict[uuid.UUID, tuple[float, int]],
+    preferences: UserPreferences,
+    now: datetime,
+) -> list[tuple[float, int | float, str, Product, float, int]]:
+    eligible = eligible_products(products, tab, branch, now)
+    max_sold = max((int(product.sold_count or 0) for product in eligible), default=0)
     similarity_scores = (
-        purchase_similarity_scores(products, preferences.purchased_products)
+        purchase_similarity_scores(eligible, preferences.purchased_products)
         if tab == "for-you"
         else {}
     )
     has_purchase_history = bool(preferences.purchased_products and similarity_scores)
-
     ranked = []
-    for product in products:
+
+    for product in eligible:
         rating, review_count = ratings.get(product.id, (0.0, 0))
         score = product_score(
             tab,
@@ -401,6 +436,57 @@ def rank_mobile_feed_products(
 
     ranked.sort(key=lambda item: (item[0], item[1], -item[2], item[3], item[4]))
     return [
+        (score, tie_breaker, product_id, product, rating, review_count)
+        for _, _, score, tie_breaker, product_id, product, rating, review_count in ranked
+    ]
+
+
+def rank_mobile_feed_products(
+    db: Session,
+    tab: str,
+    branch: str,
+    user: Optional[User],
+) -> list[dict]:
+    if tab not in MOBILE_FEED_TABS:
+        raise ValueError(f"Unsupported mobile feed tab: {tab}")
+
+    now = datetime.now(timezone.utc)
+    products = (
+        db.query(Product)
+        .options(joinedload(Product.inventory))
+        .filter(
+            Product.is_available.is_(True),
+            Product.is_visible.is_(True),
+            Product.status != "inactive",
+        )
+        .all()
+    )
+    ratings = load_ratings(db)
+    preferences = load_user_preferences(db, user)
+    ranked_by_tab = {
+        feed_tab: _rank_products_for_tab(
+            feed_tab,
+            products,
+            branch,
+            user,
+            ratings,
+            preferences,
+            now,
+        )
+        for feed_tab in MOBILE_FEED_TABS
+    }
+    openings = coordinate_opening_products({
+        feed_tab: [row[3] for row in rows]
+        for feed_tab, rows in ranked_by_tab.items()
+    })
+    by_id = {str(row[3].id): row for row in ranked_by_tab[tab]}
+    opening_rows = [by_id[str(product_id)] for product_id in openings[tab]]
+    opening_ids = {str(product_id) for product_id in openings[tab]}
+    ranked = [*opening_rows, *(
+        row for row in ranked_by_tab[tab]
+        if str(row[3].id) not in opening_ids
+    )]
+    return [
         serialize_product(
             product,
             score,
@@ -410,5 +496,5 @@ def rank_mobile_feed_products(
             preferences.wishlist_ids,
             now,
         )
-        for _, _, score, _, _, product, rating, review_count in ranked
+        for score, _, _, product, rating, review_count in ranked
     ]
