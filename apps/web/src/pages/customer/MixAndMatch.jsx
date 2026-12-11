@@ -118,7 +118,7 @@ function ProductCard({ product, selected, onClick, disabled, tokens }) {
       }}
     >
       <div className="w-full aspect-square rounded-lg overflow-hidden relative" style={{ backgroundColor: tilePlaceBg }}>
-        {/* 🚀 CHANGED: Using FallbackImage to handle missing images safely */}
+        {/* Using FallbackImage to handle missing images safely */}
         <FallbackImage
           src={product.image_url || PLACEHOLDER_IMAGE}
           alt={product.name}

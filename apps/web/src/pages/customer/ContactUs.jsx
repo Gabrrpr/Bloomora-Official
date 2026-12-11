@@ -1,4 +1,4 @@
-import { useState, useRef } from "react"
+import { useRef } from "react"
 import { useTheme } from "../../context/ThemeContext"
 import pageBg5 from "../../assets/PageBG5.webp"
 import Footer  from "../../components/Footer"
@@ -6,12 +6,10 @@ import Footer  from "../../components/Footer"
 const G  = "#2E8B34"
 const DG = "#0C573E"
 
-const MAP_URLS = {
-  manila:   "https://maps.google.com/maps?q=Esting%27s+Flower+Shop+Laon-Laan+Dos+Castillas+Sampaloc+Manila&t=&z=17&ie=UTF8&iwloc=&output=embed",
-  pampanga: "https://maps.google.com/maps?q=Esting%27s+Flower+Shop+MacArthur+Highway+Dolores+San+Fernando+Pampanga&t=&z=17&ie=UTF8&iwloc=&output=embed",
-}
+const MAP_URL = "https://maps.google.com/maps?q=Esting%27s+Flower+Shop+Laon-Laan+Dos+Castillas+Sampaloc+Manila&t=&z=17&ie=UTF8&iwloc=&output=embed"
 
 const CONTACT_INFO = {
+<<<<<<< Updated upstream
   manila: {
     address:"1605 Laon-Laan Corner Dos Castillas Street, Sampaloc, Manila",
     phone:"+63 918 902 2401",
@@ -24,6 +22,12 @@ const CONTACT_INFO = {
     email:"estings_pampanga@yahoo.com",
     hours:"Mon – Sat · 7:30 AM – 5:00 PM",
   },
+=======
+  address:"1605 Laon-Laan Corner Dos Castillas Street, Sampaloc, Manila",
+  phone:"+63 918 902 2401",
+  email:"estings_manila@yahoo.com",
+  hours:"9:00 AM – 9:00 PM daily",
+>>>>>>> Stashed changes
 }
 
 function IconPin()   { return <svg className="w-5 h-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6}><path strokeLinecap="round" strokeLinejoin="round" d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/><path strokeLinecap="round" strokeLinejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z"/></svg> }
@@ -34,9 +38,8 @@ function IconChat()  { return <svg className="w-5 h-5" fill="none" viewBox="0 0 
 
 export default function ContactUs({ onNavigate }) {
   const { isDark } = useTheme()
-  const [activeMap, setActiveMap] = useState("manila")
   const leftRef = useRef(null)
-  const info = CONTACT_INFO[activeMap]
+  const info = CONTACT_INFO
 
   const openChat = () => window.dispatchEvent(new CustomEvent("bloomora:open-chat"))
 
@@ -45,12 +48,6 @@ export default function ContactUs({ onNavigate }) {
   const accentG     = isDark ? "#4ade80" : G
   const headingC    = isDark ? "#f3f4f6" : "#1f2937"
   const subC        = isDark ? "#9ca3af" : "#6b7280"
-
-  // branch selector
-  const branchActiveBg  = DG
-  const branchInactiveBg = isDark ? "#1a2332" : "white"
-  const branchInactiveBdr = isDark ? "#2d3748" : "#e5e7eb"
-  const branchInactiveC = isDark ? "#9ca3af" : "#6b7280"
 
   // contact cards
   const cardBg    = isDark ? "#1a2332" : "#f8fffe"
@@ -89,23 +86,7 @@ export default function ContactUs({ onNavigate }) {
           {/* LEFT */}
           <div ref={leftRef} className="flex flex-col gap-5" style={{ animation:"pageRise 0.6s ease 0.16s both" }}>
 
-            {/* Branch selector */}
-            <div>
-              <p className="text-xs font-bold tracking-widest uppercase mb-3" style={{ color: accentG }}>Select Branch</p>
-              <div className="flex gap-2">
-                {[{ key:"manila", label:"Manila" }, { key:"pampanga", label:"Pampanga" }].map(({ key, label }) => (
-                  <button key={key} onClick={() => setActiveMap(key)}
-                    className="flex-1 py-2.5 text-sm font-semibold rounded-xl border-2 transition-all duration-200"
-                    style={{
-                      backgroundColor: activeMap===key ? DG : branchInactiveBg,
-                      borderColor: activeMap===key ? DG : branchInactiveBdr,
-                      color: activeMap===key ? "white" : branchInactiveC,
-                    }}>
-                    {label} Branch
-                  </button>
-                ))}
-              </div>
-            </div>
+            <p className="text-xs font-bold tracking-widest uppercase -mb-2" style={{ color: accentG }}>Manila Branch</p>
 
             {/* Contact cards */}
             {[
@@ -155,18 +136,17 @@ export default function ContactUs({ onNavigate }) {
           {/* RIGHT - map */}
           <div className="flex flex-col" style={{ animation:"pageRise 0.6s ease 0.26s both" }}>
             <p className="text-xs font-bold tracking-widest uppercase mb-3" style={{ color: accentG }}>
-              {activeMap==="manila"?"Manila":"Pampanga"} Branch Location
+              Manila Branch Location
             </p>
             <div className="flex-1 rounded-2xl overflow-hidden shadow-lg"
               style={{ border:`1.5px solid ${mapBdr}`, minHeight:"400px" }}>
               <iframe
-                key={activeMap}
-                src={MAP_URLS[activeMap]}
+                src={MAP_URL}
                 width="100%" height="100%"
                 style={{ border:0, display:"block", minHeight:"400px" }}
                 allowFullScreen loading="lazy"
                 referrerPolicy="no-referrer-when-downgrade"
-                title={`${activeMap==="manila"?"Manila":"Pampanga"} Branch Location`}
+                title="Manila Branch Location"
               />
             </div>
             <p className="text-xs mt-2 flex items-center gap-1" style={{ color: mapCaptionC }}>
