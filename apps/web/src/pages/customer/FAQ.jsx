@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from "react"
 import { useTheme } from "../../context/ThemeContext"
-import pageBg5 from "../../assets/PageBG5.webp"
 import Footer from "../../components/Footer"
+import PageHero from "../../components/PageHero"
 
 const G  = "#2E8B34"
 const DG = "#0C573E"
@@ -126,21 +126,11 @@ export default function FAQ({ onNavigate }) {
     <div className="min-h-screen" style={{ backgroundColor: pageBg }}>
       <style>{`@keyframes pageRise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}`}</style>
 
-      {/* Hero */}
-      <div className="relative overflow-hidden max-w-[1920px] mx-auto" style={{ minHeight:"280px", animation:"pageRise 0.6s ease 0.05s both" }}>
-        <img src={pageBg5} alt="" className="absolute inset-0 w-full h-full object-cover"/>
-        <div className="absolute inset-0"
-          style={{ background:"linear-gradient(to right,rgba(12,87,62,0.92) 0%,rgba(12,87,62,0.72) 55%,rgba(12,87,62,0.38) 100%)" }}/>
-        <div className="relative z-10 max-w-6xl mx-auto px-6 sm:px-10 py-16">
-          <p className="text-xs font-bold tracking-widest uppercase mb-4" style={{ color:"#86efac" }}>Help Center</p>
-          <h1 className="text-4xl sm:text-5xl font-bold text-white mb-3 leading-tight">
-            Frequently Asked<br className="hidden sm:block"/>Questions
-          </h1>
-          <p className="text-base max-w-xl" style={{ color:"rgba(255,255,255,0.78)" }}>
-            Everything you need to know about ordering, delivery, and our products. Find your answer below or reach out if you need more help.
-          </p>
-        </div>
-      </div>
+      <PageHero
+        eyebrow="Help Center"
+        title={<>Frequently asked<br className="hidden sm:block"/> <em>questions</em></>}
+        subtitle="Everything you need to know about ordering, delivery, and our products. Find your answer below or reach out if you need more help."
+      />
 
       {/* Content */}
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-10 py-12 sm:py-16">

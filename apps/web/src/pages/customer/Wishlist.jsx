@@ -1,25 +1,41 @@
 import { useState, useEffect } from "react";
 import { api } from "../../services/api.js";
+import { useTheme } from "../../context/ThemeContext";
+import Footer from "../../components/Footer.jsx";
+import GridCard from "../../components/GridCard.jsx";
+import ProductPreviewModal from "../../components/ProductPreviewModal.jsx";
+import { ensureSkeletonStyles } from "../../components/SkeletonImage.jsx";
+import { useBranch } from "../../context/BranchContext";
+import { SERIF_FONT, loadSerifFont } from "../../utils/serifFont";
 
-// Make sure to adjust this path if your FallbackImage component is located elsewhere
-import FallbackImage from "../../components/FallbackImage.jsx";
+const G  = "#2E8B34";
+const DG = "#0C573E";
 
-const PLACEHOLDER_IMAGE = new URL("../../assets/default-img/ImageNotFound.webp", import.meta.url).href;
+// Mirrors GridCard's out-of-stock rule.
+function isUnavailable(item) {
+  const hasStock = item.stock !== undefined && item.stock !== null;
+  return (hasStock && Number(item.stock) <= 0) || item.is_available === false || item.status === "inactive";
+}
 
 export default function Wishlist({ onNavigate }) {
+  const { isDark } = useTheme();
   const [wishlist, setWishlist] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [removing, setRemoving] = useState(() => new Set());
+  const [previewProduct, setPreviewProduct] = useState(null);
+  const { branch = "Manila" } = useBranch() || {};
 
   useEffect(() => {
     loadWishlist();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [branch]);
+
+  useEffect(() => { loadSerifFont(); ensureSkeletonStyles(); }, []);
 
   const loadWishlist = async () => {
     setLoading(true);
     try {
-      const data = await api.getWishlist();
-      console.log("Raw Wishlist Data from Backend:", data); // 🚀 CHECK THIS IN CONSOLE
-      
+      const data = await api.getWishlist(branch);
       // If 'data' is the array itself, use it. If it's an object, check for a 'wishlist' key.
       const list = Array.isArray(data) ? data : (data.wishlist || []);
       setWishlist(list);
@@ -32,8 +48,8 @@ export default function Wishlist({ onNavigate }) {
 
   const handleRemove = async (id) => {
     // Optimistic UI update: instantly remove it from the screen
-    setWishlist(prev => prev.filter(item => item.id !== id));
-    
+    setWishlist(prev => prev.filter(item => String(item.id) !== String(id)));
+
     try {
       // Tell the backend to toggle (remove) it
       await api.toggleWishlist(id);
@@ -43,13 +59,22 @@ export default function Wishlist({ onNavigate }) {
     }
   };
 
+  // Let the card fade out before it leaves the grid.
+  const removeWithFade = (id) => {
+    setRemoving(prev => new Set(prev).add(id));
+    setTimeout(() => {
+      setRemoving(prev => { const next = new Set(prev); next.delete(id); return next; });
+      handleRemove(id);
+    }, 260);
+  };
+
   const handleClearAll = async () => {
     if (wishlist.length === 0) return;
     if (!window.confirm("Are you sure you want to remove all items from your wishlist?")) return;
-    
+
     const itemsToClear = [...wishlist];
     setWishlist([]); // Optimistically clear the UI
-    
+
     try {
       // Loop through and remove them all from the database
       await Promise.all(itemsToClear.map(item => api.toggleWishlist(item.id)));
@@ -59,27 +84,52 @@ export default function Wishlist({ onNavigate }) {
     }
   };
 
+  const savedIds = wishlist.map(item => String(item.id));
+
+  // ── color tokens ──────────────────────────────────────────────────────────
+  const pageBg  = isDark ? "#111827" : "#ffffff";
+  const inkC    = isDark ? "#f3f4f6" : "#1d2a22";
+  const bodyC   = isDark ? "#a8adb7" : "#5c5650";
+  const mutedC  = isDark ? "#6b7280" : "#9a9087";
+  const accentC = isDark ? "#4ade80" : DG;
+  const roseC   = isDark ? "#F4A9C2" : "#C2416F";
+  const ruleC   = isDark ? "#2d3748" : "#ece6dc";
+
   return (
-    <div className="min-h-screen bg-gray-50">
-      <style>{`@keyframes pageRise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}`}</style>
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-10">
-        
-        {/* Back Button */}
-        <button onClick={() => onNavigate("home")} style={{ animation:"pageRise 0.5s ease 0.05s both" }} className="flex items-center gap-2 text-sm text-gray-500 hover:text-gray-700 mb-6 transition cursor-pointer">
+    <div className="min-h-screen" style={{ backgroundColor: pageBg, "--wl-rose": roseC, "--wl-accent": accentC }}>
+      <style>{`
+        @keyframes pageRise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+        .wl-serif{font-family:${SERIF_FONT};font-optical-sizing:auto;letter-spacing:-0.01em}
+        .wl-h em{font-style:italic;font-weight:400;color:var(--wl-rose)}
+
+        .wl-card{transition:opacity .26s ease,transform .26s ease}
+        .wl-card.is-removing{opacity:0;transform:scale(.96)}
+        .wl-clear:hover{color:#c0392b !important}
+        @media (prefers-reduced-motion: reduce){ .wl-card{transition:none} }
+      `}</style>
+
+      <div className="max-w-6xl mx-auto px-6 sm:px-10 pt-8 pb-20">
+
+        {/* Back */}
+        <button onClick={() => onNavigate("home")} style={{ color: mutedC, animation:"pageRise 0.5s ease 0.05s both" }}
+          className="flex items-center gap-1.5 text-sm mb-8 transition hover:opacity-70 cursor-pointer">
           <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
           Back
         </button>
 
         {/* Header */}
-        <div className="flex items-center justify-between mb-6" style={{ animation:"pageRise 0.5s ease 0.14s both" }}>
+        <div className="flex items-end justify-between gap-4 pb-6 mb-10" style={{ borderBottom:`1px solid ${ruleC}`, animation:"pageRise 0.5s ease 0.12s both" }}>
           <div>
-            <h1 className="text-2xl font-bold text-gray-800">My Wishlist</h1>
-            <p className="text-sm text-gray-400 mt-0.5">
-              {loading ? "Loading items..." : `${wishlist.length} saved item${wishlist.length === 1 ? "" : "s"}`}
+            <p className="wl-serif italic text-[17px] mb-2" style={{ color: accentC }}>Saved for later</p>
+            <h1 className="wl-serif wl-h text-[36px] sm:text-[44px] font-medium leading-[1.05]" style={{ color: inkC }}>
+              My <em>wishlist</em>
+            </h1>
+            <p className="text-sm mt-2" style={{ color: mutedC }}>
+              {loading ? "Loading your saved items..." : `${wishlist.length} saved item${wishlist.length === 1 ? "" : "s"}`}
             </p>
           </div>
           {wishlist.length > 0 && (
-            <button onClick={handleClearAll} className="text-sm text-red-400 hover:text-red-600 transition font-medium cursor-pointer">
+            <button onClick={handleClearAll} className="wl-clear text-sm font-medium transition cursor-pointer pb-1" style={{ color: mutedC }}>
               Clear all
             </button>
           )}
@@ -87,78 +137,72 @@ export default function Wishlist({ onNavigate }) {
 
         {/* Content */}
         {loading ? (
-          <div className="py-20 text-center" style={{ animation:"pageRise 0.5s ease 0.22s both" }}>
-            <div className="w-10 h-10 border-4 border-gray-200 border-t-green-600 rounded-full animate-spin mx-auto mb-4"></div>
-            <p className="text-sm text-gray-500 font-medium">Fetching your favorites...</p>
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3" aria-busy="true" aria-label="Loading your wishlist">
+            {[0, 1, 2, 3].map(i => (
+              <div key={i} className="rounded-lg overflow-hidden" style={{ border: `1px solid ${isDark ? "#2d3748" : "#e5e7eb"}`, backgroundColor: isDark ? "#1a2332" : "#ffffff" }}>
+                <div className="sk-loading" style={{ aspectRatio: "1 / 1" }} />
+                <div className="p-3">
+                  <div className="sk-loading h-4 w-1/3 rounded mb-2.5" />
+                  <div className="sk-loading h-3.5 w-4/5 rounded mb-2" />
+                  <div className="sk-loading h-3 w-1/2 rounded mb-4" />
+                  <div className="sk-loading h-9 w-full rounded-md" />
+                </div>
+              </div>
+            ))}
           </div>
         ) : wishlist.length === 0 ? (
-          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-16 text-center" style={{ animation:"pageRise 0.5s ease 0.22s both" }}>
-            <div className="text-5xl mb-4">🤍</div>
-            <h3 className="font-semibold text-gray-700 mb-2">Your wishlist is empty</h3>
-            <p className="text-sm text-gray-400 mb-5">Save your favorite arrangements here to buy later.</p>
-            <button onClick={() => onNavigate("shop")} className="px-6 py-2.5 text-sm font-semibold text-white rounded-xl transition hover:opacity-90 cursor-pointer" style={{ backgroundColor: "#2E8B34" }}>
-              Explore Flowers
+          <div className="py-16 sm:py-20 text-center max-w-md mx-auto" style={{ animation:"pageRise 0.5s ease 0.2s both" }}>
+            <svg className="w-20 h-20 mx-auto mb-6" viewBox="0 0 80 80" fill="none" aria-hidden="true">
+              <path d="M44 70 C 26 58, 16 47, 16 35 C 16 26, 23 20, 31 20 C 37 20, 41 23, 44 28 C 47 23, 51 20, 57 20 C 65 20, 72 26, 72 35 C 72 47, 62 58, 44 70 Z"
+                fill={roseC} fillOpacity="0.14"/>
+              <path d="M40 66 C 22 54, 12 43, 12 31 C 12 22, 19 16, 27 16 C 33 16, 37 19, 40 24 C 43 19, 47 16, 53 16 C 61 16, 68 22, 68 31 C 68 43, 58 54, 40 66 Z"
+                stroke={roseC} strokeWidth="2" strokeLinejoin="round"/>
+              <path d="M22 30 C 22 25, 25 22, 29 22" stroke={roseC} strokeOpacity="0.5" strokeWidth="1.8" strokeLinecap="round"/>
+            </svg>
+            <h2 className="wl-serif wl-h text-[28px] font-medium mb-3" style={{ color: inkC }}>Nothing saved <em>yet</em></h2>
+            <p className="text-[15px] leading-7 mb-8" style={{ color: bodyC }}>
+              Tap the heart on any arrangement in the shop and it will wait for you here.
+            </p>
+            <button onClick={() => onNavigate("shop")}
+              className="rounded-full px-6 py-3 text-sm font-semibold text-white transition cursor-pointer"
+              style={{ backgroundColor: DG }}
+              onMouseEnter={e => e.currentTarget.style.backgroundColor = G}
+              onMouseLeave={e => e.currentTarget.style.backgroundColor = DG}>
+              Browse the shop
             </button>
           </div>
         ) : (
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {wishlist.map((item, i) => {
-              const inStock = item.status === "active";
-
-              return (
-                <div key={item.id} style={{ animation:`pageRise 0.5s ease ${0.22 + i * 0.07}s both` }} className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden hover:shadow-md transition-shadow group flex flex-col">
-                  
-                  {/* Image Section */}
-                  <div className="relative aspect-square bg-gray-50 flex items-center justify-center overflow-hidden flex-shrink-0 cursor-pointer" onClick={() => onNavigate("shop")}>
-                    <img
-                      src={item.image_url || PLACEHOLDER_IMAGE}
-                      alt={item.name}
-                      className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500"
-                      onError={(e) => { e.target.src = PLACEHOLDER_IMAGE; }}
-                    />
-                    
-                    {/* Remove Heart Button */}
-                    <button 
-                      onClick={(e) => { e.stopPropagation(); handleRemove(item.id); }} 
-                      className="absolute top-2 right-2 w-8 h-8 rounded-full bg-white/90 flex items-center justify-center shadow hover:bg-red-50 transition cursor-pointer"
-                    >
-                      <svg className="w-4 h-4 text-red-500" fill="currentColor" viewBox="0 0 24 24">
-                        <path d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12Z" />
-                      </svg>
-                    </button>
-
-                    {!inStock && (
-                      <div className="absolute inset-0 bg-white/40 backdrop-blur-[1px] flex items-center justify-center">
-                        <span className="text-[10px] font-bold tracking-widest text-gray-700 bg-white px-3 py-1.5 rounded-md shadow-sm uppercase">
-                          Out of Stock
-                        </span>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Details Section */}
-                  <div className="p-4 flex flex-col flex-1">
-                    <h3 className="text-sm font-semibold text-gray-800 mb-1 line-clamp-2 leading-snug">{item.name}</h3>
-                    
-                    <div className="flex items-center gap-1.5 mb-3 mt-auto pt-2">
-                      <span className="text-sm font-bold text-gray-800">₱{(+item.price).toLocaleString()}</span>
-                    </div>
-
-                    {/* View in Shop Button */}
-                    <button
-                      onClick={() => onNavigate("shop")}
-                      className="w-full py-2 text-xs font-bold text-white rounded-lg transition hover:opacity-90 cursor-pointer"
-                      style={{ backgroundColor: inStock ? "#2E8B34" : "#9ca3af" }}
-                    >
-                      View in Shop
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3" style={{ alignItems: "stretch" }}>
+            {wishlist.map(item => (
+              <div key={item.id} className={`wl-card min-w-0 ${removing.has(item.id) ? "is-removing" : ""}`}>
+                <GridCard
+                  product={item}
+                  wishlist={savedIds}
+                  toggleWishlist={id => removeWithFade(String(id))}
+                  onPreview={setPreviewProduct}
+                />
+                {isUnavailable(item) && (
+                  // The out-of-stock overlay covers the heart, so offer removal here.
+                  <button type="button" onClick={() => removeWithFade(String(item.id))}
+                    className="wl-clear mt-2 text-xs font-medium cursor-pointer" style={{ color: mutedC }}>
+                    Remove from wishlist
+                  </button>
+                )}
+              </div>
+            ))}
           </div>
         )}
       </div>
+
+      <Footer onNavigate={onNavigate}/>
+
+      {previewProduct && (
+        <ProductPreviewModal
+          product={previewProduct}
+          onClose={() => setPreviewProduct(null)}
+          onNavigate={onNavigate}
+        />
+      )}
     </div>
   );
 }

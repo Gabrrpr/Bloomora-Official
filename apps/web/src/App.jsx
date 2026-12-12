@@ -32,6 +32,7 @@ import DescribeArrangement from "./pages/customer/DescribeArrangement";
 import FAQ from "./pages/customer/FAQ";
 import AIGalleryPage from "./pages/customer/AIGalleryPage";
 import ChatWidget from "./components/ChatWidget";
+import PageReveal from "./components/PageReveal.jsx";
 import CookieConsent from "./components/CookieConsent";
 import AdPopup from "./components/AdPopup";
 import WorldClock from "./pages/customer/WorldClock";
@@ -73,7 +74,12 @@ function AppContent() {
   const [prevPage, setPrevPage] = useState("login");
   const [selectedOrderId, setSelectedOrderId] = useState(null);
   const [activeShopCategory, setActiveShopCategory] = useState("All");
-  const [isCustomizationEnabled, setIsCustomizationEnabled] = useState(true);
+  // null until the admin setting arrives, so the home page never flashes the
+  // customization promo when the feature is switched off. Cached per tab.
+  const [isCustomizationEnabled, setIsCustomizationEnabled] = useState(() => {
+    const cached = sessionStorage.getItem("bloomora_customization_enabled");
+    return cached === null ? null : cached === "1";
+  });
   const [showCookieConsent, setShowCookieConsent] = useState(false);
   const [showAdPopup, setShowAdPopup] = useState(false);
   const [activeAdId, setActiveAdId] = useState("1");
@@ -116,9 +122,12 @@ function AppContent() {
     const fetchGlobalSettings = async () => {
       try {
         const data = await api.isCustomizationEnabled();
-        setIsCustomizationEnabled(data.enabled);
+        const enabled = data?.enabled !== false;
+        sessionStorage.setItem("bloomora_customization_enabled", enabled ? "1" : "0");
+        setIsCustomizationEnabled(enabled);
       } catch (err) {
         console.error("Failed to fetch AI Customization setting:", err);
+        setIsCustomizationEnabled(prev => (prev === null ? true : prev));
       }
     };
     fetchGlobalSettings();
@@ -183,7 +192,7 @@ function AppContent() {
     setPage(to);
 
     // 🚀 THE FIX: Force the browser address bar to update so refreshes work perfectly
-    const newUrl = to === "home" ? "/" : `/${to}`;
+    const newUrl = (to === "home" ? "/" : `/${to}`) + (isPreview ? "?preview=true" : "");
     window.history.pushState({}, "", newUrl);
     
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -203,18 +212,9 @@ function AppContent() {
 
   // 3. RENDER CONTENT
   const renderContent = () => {
-    if (isPreview) {
-      return (
-        <>
-          <Navbar cartCount={cartCount} setCartCount={setCartCount} onNavigate={navigate} isCustomizationEnabled={isCustomizationEnabled} />
-          <Home onNavigate={navigate} />
-          <ChatWidget />
-        </>
-      );
-    }
-
     // 🚀 CRITICAL FIX: Return early for Admin/Staff so they don't get the customer Navbar!
-    if (page === "admin") {
+    // (Not in preview mode: there an admin browses the storefront like a customer.)
+    if (page === "admin" && !isPreview) {
       return <AdminDashboard onNavigate={navigate} />;
     }
 
@@ -235,11 +235,12 @@ function AppContent() {
     return (
       <>
         {/* Customer UI gets the Navbar */}
-        <Navbar cartCount={cartCount} setCartCount={setCartCount} onNavigate={navigate} isCustomizationEnabled={isCustomizationEnabled} />
+        <Navbar cartCount={cartCount} setCartCount={setCartCount} onNavigate={navigate} isCustomizationEnabled={isCustomizationEnabled !== false} />
+        <PageReveal key={page}>
         {(() => {
           switch (page) {
             case "oauth-callback": return <OAuthCallback onNavigate={navigate} />;
-            case "home": return <Home onNavigate={navigate} />;
+            case "home": return <Home onNavigate={navigate} isCustomizationEnabled={isCustomizationEnabled} />;
             case "shop": return <Shop onNavigate={navigate} initialCategory={activeShopCategory} />;
             case "about": return <AboutUs onNavigate={navigate} />;
             case "contact": return <ContactUs onNavigate={navigate} />;
@@ -262,9 +263,10 @@ function AppContent() {
             case "settings": return <Settings onNavigate={navigate} />;
             case "profile": return <Profile onNavigate={navigate} />;
 
-            default: return <Home onNavigate={navigate} />;
+            default: return <Home onNavigate={navigate} isCustomizationEnabled={isCustomizationEnabled} />;
           }
         })()}
+        </PageReveal>
         <ChatWidget />
       </>
     );
@@ -308,6 +310,13 @@ function AppContent() {
         </div>
       )}
       {renderContent()}
+      {isPreview && (
+        <div className="fixed bottom-4 left-4 z-[9999] flex items-center gap-3 rounded-full px-4 py-2 text-xs font-semibold text-white shadow-lg"
+          style={{ backgroundColor: "#0C573E" }}>
+          <span>Admin preview</span>
+          <a href="/admin" className="underline underline-offset-2 opacity-90 hover:opacity-100">Back to dashboard</a>
+        </div>
+      )}
       {!AUTH_PAGES.includes(page) && page !== "admin" && !isPreview && (
         <>
           {showCookieConsent && <CookieConsent onAccept={handleAcceptCookies} />}

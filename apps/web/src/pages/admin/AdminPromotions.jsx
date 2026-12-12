@@ -4,6 +4,7 @@ import { useBranch } from "../../context/BranchContext";
 import { loadVouchers, saveVouchers } from "../../utils/vouchers.js"
 import { api } from "../../services/api.js"
 import SaveToast from "../../components/SaveToast"
+import { ensureSkeletonStyles } from "../../components/SkeletonImage"
 
 const DG = "#0C573E"  
 const G  = "#2E8B34"
@@ -151,6 +152,10 @@ export default function AdminPromotions() {
 
   // Flash sale state
   const [products, setProducts] = useState([])
+  // "loading" until the branch's products arrive, so the flash sale panel shows
+  // placeholders instead of looking empty; "error" offers a retry.
+  const [productsState, setProductsState] = useState("loading")
+  const [productsReload, setProductsReload] = useState(0)
   const [promoCategory, setPromoCategory] = useState("All")
   const [selectedPromoIds, setSelectedPromoIds] = useState([])
   const [flashDiscount, setFlashDiscount] = useState("")
@@ -168,18 +173,36 @@ export default function AdminPromotions() {
   // Drives the one-time entrance animation; removed after it plays so it never replays.
   const [entered, setEntered] = useState(false)
 
+  useEffect(ensureSkeletonStyles, [])
+
+  const keepFlashProducts = list => (Array.isArray(list) ? list : []).filter(product =>
+    product.is_visible !== false
+    && product.status !== "inactive"
+    && product.is_customization_material !== true
+  )
+  // Re-reads prices after a change without swapping the panel back to placeholders.
+  const refreshFlashProducts = async () => {
+    const fresh = await api.getProducts({ limit: 100, branch })
+    setProducts(keepFlashProducts(fresh?.items || fresh?.data || fresh || []))
+  }
+
   useEffect(() => {
+    let cancelled = false
+    setProductsState("loading")
     api.getProducts({ limit: 100, branch })
        .then(data => {
-         const list = data?.items || data?.data || data || []
-         setProducts(list.filter(product =>
-           product.is_visible !== false
-           && product.status !== "inactive"
-           && product.is_customization_material !== true
-         ))
+         if (cancelled) return
+         setProducts(keepFlashProducts(data?.items || data?.data || data || []))
+         setProductsState("ready")
        })
-       .catch(err => console.error("Failed to load products for flash sale", err))
-  }, [branch])
+       .catch(err => {
+         if (cancelled) return
+         console.error("Failed to load products for flash sale", err)
+         setProductsState("error")
+       })
+    return () => { cancelled = true }
+  }, [branch, productsReload])
+  const productsLoading = productsState === "loading"
 
   const loadBundlePromotions = () => api.getCampaigns()
     .then(data => {
@@ -503,9 +526,7 @@ export default function AdminPromotions() {
       setTimeout(() => setFlashSaleSuccess(""), 4000);
       
       // Refresh product list to get new prices
-      const freshProducts = await api.getProducts({ limit: 100, branch });
-      const freshList = freshProducts?.items || freshProducts?.data || freshProducts || [];
-      setProducts(freshList.filter(product => product.is_customization_material !== true));
+      await refreshFlashProducts();
 
     } catch (err) {
       setFlashSaleError("Failed to apply promotion: " + (err.response?.data?.detail || err.message));
@@ -576,6 +597,35 @@ export default function AdminPromotions() {
     setConfirmationError("")
   }
 
+  // Ends the sale on one product (or all of them) by setting its branch discount back to 0.
+  const removeFromFlashSale = (items) => {
+    const list = Array.isArray(items) ? items : [items]
+    if (list.length === 0) return
+    const single = list.length === 1 ? list[0] : null
+    setConfirmation({
+      title: single ? "Remove from flash sale?" : `End the flash sale on ${list.length} products?`,
+      message: single
+        ? `“${single.name}” will go back to its regular price of ₱${Number(single.original_price || 0).toLocaleString()} at the ${branch} branch.`
+        : `All ${list.length} products will go back to their regular prices at the ${branch} branch.`,
+      confirmLabel: single ? "Remove from sale" : "End all sales",
+      action: async () => {
+        await Promise.all(list.map(p => api.post(`/products/admin/${p.id}/promote`, {
+          discount_percent: 0,
+          branch: branch.toLowerCase(),
+        })))
+        const removed = new Set(list.map(p => p.id))
+        setSelectedPromoIds(ids => ids.filter(id => !removed.has(id)))
+        await refreshFlashProducts()
+        setFlashSaleError("")
+        setFlashSaleSuccess(single
+          ? `${single.name} is back to its regular price in ${branch}.`
+          : `Ended the flash sale on ${list.length} products in ${branch}.`)
+        setTimeout(() => setFlashSaleSuccess(""), 4000)
+      },
+    })
+    setConfirmationError("")
+  }
+
   const closeConfirmation = () => {
     if (confirmationBusy) return
     setConfirmation(null)
@@ -590,7 +640,7 @@ export default function AdminPromotions() {
       await confirmation.action()
       setConfirmation(null)
     } catch (error) {
-      setConfirmationError(error.message || "The promotion could not be deleted. Please try again.")
+      setConfirmationError(error.message || "That change could not be saved. Please try again.")
     } finally {
       setConfirmationBusy(false)
     }
@@ -605,6 +655,8 @@ export default function AdminPromotions() {
       <style>{`
         @keyframes promoRise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
         .promo-rise { animation: promoRise 0.85s ease-out both; }
+        @keyframes fsSpin { to { transform: rotate(360deg); } }
+        .fs-spin { animation: fsSpin 0.8s linear infinite; }
       `}</style>
 
       {/* Page header */}
@@ -773,20 +825,47 @@ export default function AdminPromotions() {
                   Products already discounted for this branch.
                 </p>
               </div>
+              <div className="flex items-center gap-2 flex-shrink-0">
+              {!productsLoading && branchSaleProducts.length > 1 && (
+                <button type="button" onClick={() => removeFromFlashSale(branchSaleProducts)}
+                  className="text-[11px] font-bold px-2.5 py-1 rounded-full transition-colors"
+                  style={{ color: isDark ? "#fca5a5" : "#b91c1c", border: `1px solid ${isDark ? "rgba(248,113,113,0.35)" : "#fecaca"}`, background: "transparent" }}
+                  onMouseEnter={e => { e.currentTarget.style.background = isDark ? "rgba(248,113,113,0.12)" : "#fef2f2" }}
+                  onMouseLeave={e => { e.currentTarget.style.background = "transparent" }}>
+                  End all
+                </button>
+              )}
               <span className="text-xs font-bold px-2.5 py-1 rounded-full"
                 style={{ color: isDark ? "#fdba74" : "#c2410c", background: isDark ? "rgba(251,146,60,0.12)" : "#ffedd5" }}>
-                {branchSaleProducts.length}
+                {productsLoading ? <span className="fs-spin inline-block w-3 h-3 rounded-full border-2 border-current align-[-2px]" style={{ borderRightColor: "transparent" }}/> : branchSaleProducts.length}
               </span>
+              </div>
             </div>
 
-            {branchSaleProducts.length === 0 ? (
+            {productsLoading ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5" aria-busy="true" aria-label="Loading products on sale">
+                {[0, 1, 2].map(i => (
+                  <div key={i} className="flex items-center gap-3 p-2.5 rounded-lg" style={{ background: isDark ? "rgba(255,255,255,0.03)" : "#ffffff", border: `1px solid ${isDark ? "rgba(251,146,60,0.18)" : "#fde3c8"}` }}>
+                    <div className="sk-loading sk-tone-auto w-10 h-10 rounded-md flex-shrink-0" />
+                    <div className="flex-1 space-y-1.5">
+                      <div className="sk-loading sk-tone-auto h-3 rounded" style={{ width: `${70 - i * 12}%` }} />
+                      <div className="sk-loading sk-tone-auto h-2.5 rounded w-1/3" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : productsState === "error" ? (
+              <p className="text-xs" style={{ color: mutedTxt }}>Couldn't load products for {branch}.</p>
+            ) : branchSaleProducts.length === 0 ? (
               <p className="text-xs" style={{ color: mutedTxt }}>No products are currently on sale in {branch}.</p>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
                 {branchSaleProducts.map(p => (
-                  <button key={p.id}
+                  <div key={p.id} className="relative group">
+                  <button
                     onClick={() => togglePromoProduct(p.id)}
-                    className="flex items-center gap-3 p-2.5 rounded-lg text-left transition-all"
+                    title="Select to change the discount"
+                    className="w-full flex items-center gap-3 p-2.5 pr-10 rounded-lg text-left transition-all"
                     style={{
                       background: selectedPromoIds.includes(p.id) ? (isDark ? "rgba(74,222,128,0.12)" : "#f0fdf4") : cardBg,
                       border: `1px solid ${selectedPromoIds.includes(p.id) ? accentG : inputBdr}`
@@ -803,6 +882,17 @@ export default function AdminPromotions() {
                       -{salePercent(p)}%
                     </span>
                   </button>
+                  <button type="button"
+                    onClick={() => removeFromFlashSale(p)}
+                    aria-label={`Remove ${p.name} from the flash sale`}
+                    title="Remove from flash sale"
+                    className="absolute top-1/2 -translate-y-1/2 right-2 w-7 h-7 rounded-full flex items-center justify-center transition-colors"
+                    style={{ color: isDark ? "#fca5a5" : "#b91c1c", background: isDark ? "rgba(248,113,113,0.12)" : "#fef2f2", border: `1px solid ${isDark ? "rgba(248,113,113,0.3)" : "#fecaca"}` }}
+                    onMouseEnter={e => { e.currentTarget.style.background = isDark ? "rgba(248,113,113,0.25)" : "#fee2e2" }}
+                    onMouseLeave={e => { e.currentTarget.style.background = isDark ? "rgba(248,113,113,0.12)" : "#fef2f2" }}>
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                  </button>
+                  </div>
                 ))}
               </div>
             )}
@@ -815,6 +905,7 @@ export default function AdminPromotions() {
               <label className="block text-xs font-semibold mb-1.5" style={{ color: mutedTxt }}>Filter Category</label>
               <select 
                 value={promoCategory} 
+                disabled={productsLoading}
                 onChange={e => setPromoCategory(e.target.value)}
                 className="w-full px-3 py-2.5 text-sm rounded-lg outline-none transition-all cursor-pointer"
                 style={inputStyle} onFocus={onFocusBorder} onBlur={onBlurBorder}>
@@ -839,7 +930,7 @@ export default function AdminPromotions() {
                 />
                 <button 
                   onClick={handleApplyFlashSale} 
-                  disabled={flashSaleLoading}
+                  disabled={flashSaleLoading || productsLoading}
                   className="flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white rounded-lg transition-all hover:opacity-90 active:scale-95 disabled:opacity-50"
                   style={{ background: `linear-gradient(135deg, ${DG}, ${G})` }}>
                   {flashSaleLoading ? "Applying..." : `Apply to ${selectedPromoIds.length} item(s)`}
@@ -855,7 +946,8 @@ export default function AdminPromotions() {
               <label className="block text-xs font-semibold" style={{ color: mutedTxt }}>Select Products to Promote</label>
               <button 
                 onClick={handleSelectAll}
-                className="text-xs font-bold hover:underline transition-colors"
+                disabled={productsLoading || filteredPromoProducts.length === 0}
+                className="text-xs font-bold hover:underline transition-colors disabled:opacity-40 disabled:no-underline"
                 style={{ color: accentG }}>
                 {filteredPromoProducts.every(p => selectedPromoIds.includes(p.id)) && filteredPromoProducts.length > 0 ? "Deselect All" : "Select All"}
               </button>
@@ -863,7 +955,32 @@ export default function AdminPromotions() {
             
             <div className="rounded-lg overflow-y-auto p-2 space-y-1.5" 
               style={{ maxHeight: "240px", border: `1px solid ${inputBdr}`, backgroundColor: isDark ? "rgba(0,0,0,0.1)" : "#f9fafb" }}>
-              {filteredPromoProducts.length === 0 ? (
+              {productsLoading ? (
+                <div aria-busy="true" aria-label={`Loading products for ${branch}`}>
+                  <p className="flex items-center justify-center gap-2 text-xs font-medium py-2" style={{ color: mutedTxt }}>
+                    <span className="fs-spin inline-block w-3.5 h-3.5 rounded-full border-2" style={{ borderColor: accentG, borderRightColor: "transparent" }}/>
+                    Loading {branch} products...
+                  </p>
+                  {[0, 1, 2, 3, 4].map(i => (
+                    <div key={i} className="flex items-center gap-3 p-2">
+                      <div className="sk-loading sk-tone-auto w-4 h-4 rounded flex-shrink-0" />
+                      <div className="sk-loading sk-tone-auto w-8 h-8 rounded flex-shrink-0" />
+                      <div className="flex-1 space-y-1.5">
+                        <div className="sk-loading sk-tone-auto h-3 rounded" style={{ width: `${62 - (i % 3) * 14}%` }} />
+                        <div className="sk-loading sk-tone-auto h-2.5 rounded w-1/4" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : productsState === "error" ? (
+                <div className="text-center py-5">
+                  <p className="text-xs mb-2" style={{ color: mutedTxt }}>Couldn't load the {branch} products.</p>
+                  <button type="button" onClick={() => setProductsReload(n => n + 1)}
+                    className="text-xs font-bold px-3 py-1.5 rounded-lg text-white" style={{ background: `linear-gradient(135deg, ${DG}, ${G})` }}>
+                    Try again
+                  </button>
+                </div>
+              ) : filteredPromoProducts.length === 0 ? (
                 <p className="text-xs text-center py-4" style={{ color: mutedTxt }}>No products found in {branch} for this category.</p>
               ) : (
                 filteredPromoProducts.map(p => (

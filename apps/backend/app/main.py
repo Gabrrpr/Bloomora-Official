@@ -53,6 +53,7 @@ LOCAL_ORIGINS = {
     "http://localhost:5177",
     "http://localhost:5178",
     "http://localhost:5179",
+    "http://127.0.0.1:5173",
     "http://localhost:8081",
     "http://localhost:8082",
     "http://127.0.0.1:8081",

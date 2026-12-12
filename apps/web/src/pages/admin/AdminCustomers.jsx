@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react"
 import { useTheme } from "../../context/ThemeContext"
 import { api } from "../../services/api.js"
-import { DG, G, ADMIN_PAGE_SIZE, StatusBadge, TH, EmptyRow, TableWrap, ExportBtn } from "./_adminShared"
+import { DG, G, ADMIN_PAGE_SIZE, StatusBadge, TH, EmptyRow, TableWrap, ExportCsvButton } from "./_adminShared"
 
 const STATUS_OPTIONS = ["All", "Active", "Inactive", "Blocked", "Unverified"]
 const ORDERS_OPTIONS = ["All Orders", "No orders yet", "1–5 orders", "6–20 orders", "21–50 orders", "50+ orders"]
@@ -171,6 +171,23 @@ const [viewingCustomer, setViewingCustomer] = useState(null);
       (c.email || "").toLowerCase().includes(search.toLowerCase())
     return matchStatus && matchSearch
   })
+
+  const exportCustomersCsv = () => {
+    const headers = ["Name", "Email", "Phone", "Status", "Joined"]
+    const cell = v => { const x = String(v ?? ""); return /[",\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x }
+    const rows = filtered.map(c => [
+      getName(c), c.email || "", c.phone_number || "", customerStatus(c),
+      c.created_at ? new Date(c.created_at).toISOString().slice(0, 10) : "",
+    ].map(cell).join(","))
+    const blob = new Blob([[headers.join(","), ...rows].join("\n")], { type: "text/csv" })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement("a")
+    a.href = url
+    a.download = `customers_${new Date().toISOString().slice(0, 10)}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
   const totalPages = Math.max(1, Math.ceil(total / ADMIN_PAGE_SIZE))
   const pageSafe = Math.min(page, totalPages)
 
@@ -310,7 +327,7 @@ const [viewingCustomer, setViewingCustomer] = useState(null);
               style={{ background: `linear-gradient(135deg,${DG},${G})` }}>
               Refresh
             </button>
-            <ExportBtn />
+            <ExportCsvButton onClick={exportCustomersCsv} disabled={!filtered.length} />
           </div>
         </div>
 

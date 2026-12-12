@@ -1,4 +1,4 @@
-﻿import { useState, useRef, useEffect, useCallback } from "react"
+﻿import { useState, useRef, useEffect, useCallback, useMemo } from "react"
 import { useAuth } from '../context/AuthContext.jsx'
 import { useTheme } from '../context/ThemeContext.jsx'
 import { api } from '../services/api.js'
@@ -16,6 +16,7 @@ function formatChatTimestamp(value) {
 }
 
 import estingsLogo from '../assets/EstingsLogo.svg'
+import { VIBER_DISPLAY, VIBER_INTL, VIBER_URL } from "../utils/shopContact"
 
 const FALLBACK_QUICK_REPLIES = ["What flowers do you offer?", "How does delivery work?", "Can I customize a bouquet?", "What are your store hours?", "Do you deliver same day?"]
 const FALLBACK_FAQ_CATEGORIES = [{
@@ -36,6 +37,9 @@ const SENDING_MESSAGES = [
 const WELCOME_MESSAGE = { id: 'welcome', from: "bot", text: "Hi there! 👋 Welcome to Esting's Flowers. How can we help you today? Please send us your message and a member of our team will personally get back to you within a few minutes. Thank you kindly for your patience." }
 const SIZES = { small: { w: 300, h: 400 }, medium: { w: 360, h: 500 }, large: { w: 440, h: 620 } }
 const CHAT_SESSION_KEY = 'bloomora_chat_session'
+const URGENT_KEY = 'bloomora_chat_urgent_at'
+// Esting's Viber line, shown when a customer taps "Talk to someone now".
+const URGENT_COOLDOWN_MS = 5 * 60 * 1000
 
 // 🚀 UPGRADED: Bulletproof Context Bubble
 function ProductContextPreview({ contextId, products, isDark }) {
@@ -108,6 +112,18 @@ export default function ChatWidget() {
   const [allProducts, setAllProducts] = useState([])
   const [faqCategories, setFaqCategories] = useState(FALLBACK_FAQ_CATEGORIES)
   const [selectedFaqCategoryId, setSelectedFaqCategoryId] = useState(null)
+  // Live support status set by the team in the admin Messages page ("available" | "away").
+  const [supportStatus, setSupportStatus] = useState(null)
+  // "Talk to someone now": idle | sending | sent
+  const [urgentState, setUrgentState] = useState(() => {
+    try {
+      const at = Number(localStorage.getItem(URGENT_KEY) || 0)
+      return at && Date.now() - at < URGENT_COOLDOWN_MS ? "sent" : "idle"
+    } catch { return "idle" }
+  })
+  const [urgentNote, setUrgentNote] = useState("")
+  const [showViber, setShowViber] = useState(false)
+  const [viberCopied, setViberCopied] = useState(false)
 
   const refreshFaqQuickReplies = useCallback(async () => {
     try {
@@ -146,7 +162,7 @@ export default function ChatWidget() {
 
   const bottomRef = useRef(null)
   const fileInputRef = useRef(null)
-  const quickRepliesRef = useRef(null)
+  const [faqOpen, setFaqOpen] = useState(true)
   const sentMessagesRef = useRef(new Set())
   const wsRef = useRef(null)
 
@@ -212,6 +228,27 @@ export default function ChatWidget() {
       refreshFaqQuickReplies()
     }
   }, [open, refreshFaqQuickReplies])
+
+  useEffect(() => {
+    if (!open) return
+    let alive = true
+    const load = () => api.getSupportStatus?.()
+      .then(res => { if (alive && res?.status) setSupportStatus(res.status) })
+      .catch(() => {})
+    load()
+    const timer = setInterval(load, 60_000)
+    return () => { alive = false; clearInterval(timer) }
+  }, [open])
+
+  // Let the urgent button come back once the cooldown has passed.
+  useEffect(() => {
+    if (urgentState !== "sent") return
+    let at = 0
+    try { at = Number(localStorage.getItem(URGENT_KEY) || 0) } catch { /* ignore */ }
+    const left = at ? URGENT_COOLDOWN_MS - (Date.now() - at) : URGENT_COOLDOWN_MS
+    const t = setTimeout(() => { setUrgentState("idle"); setUrgentNote("") }, Math.max(1000, left))
+    return () => clearTimeout(t)
+  }, [urgentState])
 
   // 🚀 SESSION SURVIVAL: Save to storage whenever it updates
   useEffect(() => {
@@ -295,6 +332,8 @@ export default function ChatWidget() {
         wsRef.current = websocket
         websocket.onmessage = (event) => {
           const data = JSON.parse(event.data)
+          if (data.type === 'support_status') { if (data.status) setSupportStatus(data.status); return }
+          if (data.type) return
           if (data.sender === 'customer') return
           setMessages(prev => {
             const last = prev[prev.length - 1]
@@ -423,14 +462,71 @@ export default function ChatWidget() {
     if (!user || !sessionId || busy || sending) return
     sendMessage(question)
   }
-  const scrollQuickReplies = (direction) => {
-    quickRepliesRef.current?.scrollBy({ left: direction * 180, behavior: "smooth" })
+  const requestUrgent = async () => {
+    if (!user || !sessionId || urgentState !== "idle") return
+    setUrgentState("sending")
+    setUrgentNote("")
+    try {
+      const res = await api.requestUrgentSupport()
+      try { localStorage.setItem(URGENT_KEY, String(Date.now())) } catch { /* ignore */ }
+      setUrgentState("sent")
+      if (res?.support_status) setSupportStatus(res.support_status)
+      if (res?.status === "already_requested") {
+        setUrgentNote("We already let the team know you're waiting.")
+        return
+      }
+      const sent = res?.message
+      if (sent) {
+        setMessages(prev => [...prev, { id: sent.id || Date.now(), from: "user", text: sent.message, time: sent.created_at || new Date().toISOString(), context_id: null }])
+      }
+      setUrgentNote(res?.support_status === "away"
+        ? "The team is away right now, so Viber is the quickest way to reach us. We've flagged your chat too."
+        : "We've also let the team know you're waiting here.")
+      // Pull the saved conversation once so the confirmation shows even if the live socket dropped.
+      setTimeout(async () => {
+        try {
+          const history = await api.getChatHistory(sessionId)
+          if (Array.isArray(history) && history.length) {
+            setMessages([WELCOME_MESSAGE, ...history.map(msg => ({
+              id: msg.id,
+              from: msg.sender === 'customer' ? 'user' : 'bot',
+              text: msg.message,
+              image: msg.image_url,
+              time: msg.created_at,
+              context_id: msg.context_id === "urgent-request" ? null : msg.context_id,
+            }))])
+          }
+        } catch { /* ignore */ }
+      }, 1200)
+    } catch {
+      // The Viber number is already on screen, so a failed alert stays quiet
+      // instead of showing a server message like "Not Found".
+      setUrgentState("idle")
+      setUrgentNote("")
+    }
   }
 
   const selectedFaqCategory = faqCategories.find(category => category.id === selectedFaqCategoryId) || null
-  const quickReplyOptions = selectedFaqCategory
-    ? (selectedFaqCategory.items || []).map(item => ({ id: item.id, label: item.q, type: "question" }))
-    : faqCategories.map(category => ({ id: category.id, label: category.category, type: "category" }))
+  // "Popular" mixes the first questions of every topic, so there is always
+  // something to tap without choosing a category first.
+  const popularQuestions = useMemo(() => {
+    const lists = faqCategories.map(category => category.items || [])
+    const picked = []
+    const seen = new Set()
+    for (let row = 0; picked.length < 6 && row < 12; row++) {
+      for (const list of lists) {
+        const item = list[row]
+        const key = String(item?.q || "").toLocaleLowerCase()
+        if (!item || seen.has(key)) continue
+        seen.add(key)
+        picked.push(item)
+        if (picked.length >= 6) break
+      }
+    }
+    return picked
+  }, [faqCategories])
+  const shownQuestions = selectedFaqCategory ? (selectedFaqCategory.items || []) : popularQuestions
+  const faqTabs = [{ id: null, label: "Popular" }, ...faqCategories.map(category => ({ id: category.id, label: category.category }))]
 
   const { w, h } = SIZES[size]
   const canSend = (input.trim() || attachedImage || attachedQuote || attachedProduct) && user && sessionId && !busy
@@ -458,8 +554,10 @@ export default function ChatWidget() {
                 <div>
                   <p className="text-white text-sm font-bold leading-tight">Esting's Support</p>
                   <div className="flex items-center gap-1.5 mt-0.5">
-                    <div className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: sessionId ? "#4ade80" : "#fbbf24" }} />
-                    <p className="text-xs leading-tight" style={{ color: "rgba(255,255,255,0.75)" }}>{sessionId ? "Online" : "Connecting..."}</p>
+                    <div className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: user && !sessionId ? "#fbbf24" : supportStatus === "away" ? "#fbbf24" : "#4ade80" }} />
+                    <p className="text-xs leading-tight" style={{ color: "rgba(255,255,255,0.8)" }}>
+                      {user && !sessionId ? "Connecting..." : supportStatus === "away" ? "Away right now" : supportStatus === "available" ? "Available now" : "Online"}
+                    </p>
                   </div>
                 </div>
               </div>
@@ -475,6 +573,74 @@ export default function ChatWidget() {
                   <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
                 </button>
               </div>
+            </div>
+
+            {/* Talk to someone now: shows the Viber line (and alerts the team for signed-in customers) */}
+            <div className="flex-shrink-0 px-3.5 py-2.5 border-b" style={{ backgroundColor: inputAreaBg, borderColor: inputBdr }}>
+              {!(showViber || urgentState === "sent") ? (
+                <div className="flex items-center gap-3">
+                  <p className="flex-1 min-w-0 text-xs leading-snug m-0" style={{ color: isDark ? "#94a3b8" : "#4b5563" }}>
+                    {supportStatus === "away" ? "We're away from chat right now." : "Need a person right away?"}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => { setShowViber(true); if (user && sessionId) requestUrgent() }}
+                    className="flex-shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer transition-colors"
+                    style={{ borderColor: isDark ? "rgba(74,222,128,0.4)" : "#86c79a", color: isDark ? "#4ade80" : DG, backgroundColor: "transparent" }}
+                    onMouseEnter={e => { e.currentTarget.style.backgroundColor = isDark ? "rgba(74,222,128,0.08)" : "#f0f9f2" }}
+                    onMouseLeave={e => { e.currentTarget.style.backgroundColor = "transparent" }}
+                  >
+                    Talk to someone now
+                  </button>
+                </div>
+              ) : (
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-xs leading-snug m-0" style={{ color: isDark ? "#94a3b8" : "#4b5563" }}>
+                      Message or call us on Viber for a quick reply:
+                    </p>
+                    <button type="button" onClick={() => setShowViber(false)} aria-label="Hide Viber number"
+                      className="flex-shrink-0 text-[11px] bg-transparent border-none p-0 cursor-pointer"
+                      style={{ color: isDark ? "#64748b" : "#9ca3af", visibility: urgentState === "sent" ? "hidden" : "visible" }}>
+                      Hide
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 mt-1.5">
+                    <a href={`tel:${VIBER_INTL}`} className="text-[17px] font-bold tabular-nums no-underline tracking-wide whitespace-nowrap"
+                      style={{ color: isDark ? "#f1f5f9" : "#111827" }}>
+                      {VIBER_DISPLAY}
+                    </a>
+                    <div className="flex items-center gap-1.5 flex-shrink-0">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try { await navigator.clipboard.writeText(VIBER_DISPLAY.replace(/\s/g, "")); setViberCopied(true); setTimeout(() => setViberCopied(false), 1600) } catch { /* ignore */ }
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border cursor-pointer bg-transparent"
+                        style={{ borderColor: isDark ? "#334155" : "#e5e7eb", color: isDark ? "#cbd5e1" : "#374151" }}
+                      >
+                        {viberCopied ? "Copied" : "Copy"}
+                      </button>
+                      <a href={`tel:${VIBER_INTL}`}
+                        className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border no-underline"
+                        style={{ borderColor: isDark ? "#334155" : "#e5e7eb", color: isDark ? "#cbd5e1" : "#374151" }}>
+                        Call
+                      </a>
+                      <a href={VIBER_URL}
+                        className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-white no-underline"
+                        style={{ backgroundColor: "#7360F2" }}>
+                        Open Viber
+                      </a>
+                    </div>
+                  </div>
+                  {user && urgentState === "sending" && (
+                    <p className="text-[11px] mt-1.5 m-0" style={{ color: isDark ? "#64748b" : "#9ca3af" }}>Letting the team know...</p>
+                  )}
+                  {urgentNote && urgentState !== "sending" && (
+                    <p className="text-[11px] mt-1.5 m-0" style={{ color: urgentState === "idle" ? "#dc2626" : (isDark ? "#94a3b8" : "#6b7280") }}>{urgentNote}</p>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Messages */}
@@ -599,64 +765,63 @@ export default function ChatWidget() {
             )}
 
             {user && faqCategories.length > 0 && (
-              <div className="px-3 py-2 border-t" style={{ backgroundColor: inputAreaBg, borderColor: inputBdr }}>
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    {selectedFaqCategory && (
-                      <button
-                        type="button"
-                        onClick={() => setSelectedFaqCategoryId(null)}
-                        className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider border-none bg-transparent p-0 cursor-pointer"
-                        style={{ color: isDark ? "#4ade80" : G }}
-                        aria-label="Back to FAQ categories"
-                      >
-                        <span aria-hidden="true">‹</span> Categories
-                      </button>
+              <div className="border-t" style={{ backgroundColor: inputAreaBg, borderColor: inputBdr }}>
+                <button type="button" onClick={() => setFaqOpen(v => !v)} aria-expanded={faqOpen}
+                  className="w-full flex items-center justify-between gap-2 px-3.5 pt-2.5 pb-2 bg-transparent border-none cursor-pointer text-left">
+                  <span className="flex items-center gap-2 min-w-0">
+                    <span className="w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0"
+                      style={{ backgroundColor: isDark ? "rgba(74,222,128,0.14)" : "#E6F4E8", color: isDark ? "#4ade80" : G }}>
+                      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}><path strokeLinecap="round" strokeLinejoin="round" d="M9.879 7.519c1.171-1.025 3.071-1.025 4.242 0 1.172 1.025 1.172 2.687 0 3.712-.203.179-.43.326-.67.442-.745.361-1.45.999-1.45 1.827v.75M12 17.25h.008v.008H12v-.008z"/></svg>
+                    </span>
+                    <span className="text-[12.5px] font-bold" style={{ color: isDark ? "#e5e7eb" : "#111827" }}>Quick answers</span>
+                    <span className="text-[11.5px] truncate" style={{ color: isDark ? "#94a3b8" : "#6b7280" }}>Tap a question to ask it</span>
+                  </span>
+                  <svg className="w-4 h-4 flex-shrink-0 transition-transform" style={{ color: isDark ? "#94a3b8" : "#6b7280", transform: faqOpen ? "rotate(180deg)" : "none" }} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5"/>
+                  </svg>
+                </button>
+
+                {faqOpen && (
+                  <>
+                    {faqCategories.length > 1 && (
+                      <div className="flex gap-1.5 overflow-x-auto px-3.5 pb-2" style={{ scrollbarWidth: "none" }} role="tablist" aria-label="FAQ topics">
+                        {faqTabs.map(tab => {
+                          const on = (selectedFaqCategoryId || null) === tab.id
+                          return (
+                            <button key={tab.id || "popular"} type="button" role="tab" aria-selected={on}
+                              onClick={() => setSelectedFaqCategoryId(tab.id)}
+                              className="flex-shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold border cursor-pointer transition-colors"
+                              style={on
+                                ? { backgroundColor: isDark ? "#4ade80" : G, borderColor: isDark ? "#4ade80" : G, color: isDark ? "#0b1220" : "#ffffff" }
+                                : { backgroundColor: "transparent", borderColor: qrBdr, color: isDark ? "#cbd5e1" : "#4b5563" }}>
+                              {tab.label}
+                            </button>
+                          )
+                        })}
+                      </div>
                     )}
-                    <p className="text-[10px] font-bold uppercase tracking-wider truncate" style={{ color: isDark ? "#94a3b8" : "#6b7280" }}>
-                      {selectedFaqCategory ? selectedFaqCategory.category : "FAQ categories"}
-                    </p>
-                  </div>
-                  {quickReplyOptions.length > 1 && <div className="flex items-center gap-1">
-                    {[-1, 1].map(direction => (
-                      <button
-                        key={direction}
-                        type="button"
-                        onClick={() => scrollQuickReplies(direction)}
-                        className="w-6 h-6 rounded-full border flex items-center justify-center text-xs font-bold transition hover:shadow-sm"
-                        style={{ borderColor: qrBdr, backgroundColor: qrBg, color: qrText }}
-                        aria-label={direction < 0 ? "Scroll options left" : "Scroll options right"}
-                      >
-                        {direction < 0 ? "<" : ">"}
-                      </button>
-                    ))}
-                  </div>}
-                </div>
-                <div ref={quickRepliesRef} className="flex gap-2 overflow-x-auto pb-2" style={{ scrollbarWidth: "thin" }}>
-                  {selectedFaqCategory && quickReplyOptions.length === 0 && (
-                    <p className="text-xs py-1" style={{ color: isDark ? "#94a3b8" : "#6b7280" }}>
-                      No questions have been added to this category yet.
-                    </p>
-                  )}
-                  {quickReplyOptions.map(option => (
-                    <button
-                      key={`${option.type}-${option.id}`}
-                      type="button"
-                      onClick={() => option.type === "category"
-                        ? setSelectedFaqCategoryId(option.id)
-                        : handleQuickReply(option.label)}
-                      disabled={option.type === "question" && (!sessionId || busy || sending)}
-                      className="flex-shrink-0 px-3 py-2 rounded-full text-xs font-semibold border transition-all disabled:opacity-45 disabled:cursor-not-allowed hover:shadow-sm"
-                      style={{
-                        borderColor: qrBdr,
-                        backgroundColor: qrBg,
-                        color: qrText,
-                      }}
-                    >
-                      {option.label}{option.type === "category" ? " ›" : ""}
-                    </button>
-                  ))}
-                </div>
+                    <div className="px-2 pb-2 max-h-[132px] overflow-y-auto" style={{ scrollbarWidth: "thin" }}>
+                      {shownQuestions.length === 0 ? (
+                        <p className="text-xs px-2 py-1.5 m-0" style={{ color: isDark ? "#94a3b8" : "#6b7280" }}>
+                          No questions in this topic yet.
+                        </p>
+                      ) : shownQuestions.map(item => (
+                        <button key={item.id} type="button"
+                          onClick={() => handleQuickReply(item.q)}
+                          disabled={!sessionId || busy || sending}
+                          className="w-full flex items-center justify-between gap-3 text-left px-2.5 py-2 rounded-lg text-[12.5px] font-medium border-none bg-transparent cursor-pointer transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
+                          style={{ color: qrText }}
+                          onMouseEnter={e => { e.currentTarget.style.backgroundColor = qrBg }}
+                          onMouseLeave={e => { e.currentTarget.style.backgroundColor = "transparent" }}>
+                          <span className="leading-snug">{item.q}</span>
+                          <svg className="w-3.5 h-3.5 flex-shrink-0" style={{ color: isDark ? "#4ade80" : G }} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5"/>
+                          </svg>
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
               </div>
             )}
 

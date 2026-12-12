@@ -3,17 +3,17 @@ from sqlalchemy.orm import Session
 from sqlalchemy import desc, text, tuple_
 from typing import List
 from uuid import UUID
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from app.core.config import settings
 from supabase import create_client, Client
 import os
 import shutil
 import json
 
-from app.core.dependencies import get_db, get_current_user
+from app.core.dependencies import get_db, get_current_user, require_staff
 from app.core.connection_manager import manager
 from app.core.security import decode_token
-from app.models import User, RoleEnum, Chat, Order
+from app.models import User, RoleEnum, Chat, Order, Notification
 from app.schemas.chat_schemas import MessageCreate, MessageOut, ConversationList, ConversationOut
 from app.services.support_automation import AutomatedSupportReply, get_automated_support_reply
 from app.services.faq_content import load_faq_categories
@@ -463,6 +463,178 @@ def mark_messages_as_read(
     return {"detail": "Marked as read"}
 
 # WebSocket
+# ── Live support status (set by staff) and "talk to someone now" requests ───
+SUPPORT_STATUS_KEY = "support_chat_status"
+URGENT_CONTEXT_ID = "urgent-request"
+URGENT_COOLDOWN = timedelta(minutes=5)
+SHOP_VIBER_NUMBER = "0918 902 2409"
+
+
+def _support_status(db: Session) -> dict:
+    try:
+        row = db.execute(
+            text("SELECT setting_value, updated_at FROM store_settings WHERE setting_key = :k"),
+            {"k": SUPPORT_STATUS_KEY},
+        ).fetchone()
+    except Exception:
+        db.rollback()
+        row = None
+    value = row[0] if row else None
+    status_value = value if value in ("available", "away") else "available"
+    updated_at = row[1] if row else None
+    return {
+        "status": status_value,
+        "updated_at": updated_at.isoformat() if hasattr(updated_at, "isoformat") else None,
+    }
+
+
+@router.get("/support-status")
+def get_support_status(db: Session = Depends(get_db)):
+    """Public: lets the chat widget show whether the team is available or away."""
+    return _support_status(db)
+
+
+@router.patch("/support-status")
+async def set_support_status(
+    payload: dict,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    new_status = str(payload.get("status") or "").strip().lower()
+    if new_status not in ("available", "away"):
+        raise HTTPException(status_code=400, detail="Status must be 'available' or 'away'.")
+    db.execute(
+        text("""
+            INSERT INTO store_settings (setting_key, setting_value, updated_at)
+            VALUES (:k, CAST(:v AS JSONB), now())
+            ON CONFLICT (setting_key) DO UPDATE
+            SET setting_value = EXCLUDED.setting_value, updated_at = now()
+        """),
+        {"k": SUPPORT_STATUS_KEY, "v": json.dumps(new_status)},
+    )
+    db.commit()
+    data = _support_status(db)
+    try:
+        await manager.broadcast({"type": "support_status", **data})
+    except Exception as e:
+        print(f"Support status broadcast error: {e}")
+    return data
+
+
+@router.post("/urgent")
+async def request_urgent_support(
+    payload: dict | None = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Customer taps 'Talk to someone now': post it in the chat and alert the admins right away."""
+    if current_user.role != RoleEnum.customer:
+        raise HTTPException(status_code=403, detail="Only customers can request urgent help.")
+
+    support = _support_status(db)
+    now = datetime.now(timezone.utc)
+    recent = (
+        db.query(Chat)
+        .filter(
+            Chat.user_id == current_user.id,
+            Chat.context_id == URGENT_CONTEXT_ID,
+            Chat.created_at >= now - URGENT_COOLDOWN,
+        )
+        .first()
+    )
+    if recent:
+        return {"status": "already_requested", "support_status": support["status"]}
+
+    note = str((payload or {}).get("note") or "").strip()[:300]
+    request_text = "I'd like to talk to someone now, please." + (f"\n\n{note}" if note else "")
+    urgent_message = Chat(
+        user_id=current_user.id,
+        message=request_text,
+        sender="customer",
+        image_url=None,
+        is_read=0,
+        context_id=URGENT_CONTEXT_ID,
+    )
+    db.add(urgent_message)
+    db.commit()
+    db.refresh(urgent_message)
+
+    chat_payload = {
+        "id": str(urgent_message.id),
+        "customer_id": str(current_user.id),
+        "user_id": str(current_user.id),
+        "message": urgent_message.message,
+        "image_url": None,
+        "sender": "customer",
+        "created_at": urgent_message.created_at.isoformat(),
+        "is_read": urgent_message.is_read,
+        "context_id": URGENT_CONTEXT_ID,
+        "is_urgent": True,
+    }
+    customer_name = " ".join(
+        part for part in [current_user.first_name or "", current_user.last_name or ""] if part
+    ).strip() or (current_user.email or "A customer")
+
+    try:
+        db.add(Notification(
+            type="chat_urgent",
+            title="Customer wants to talk now",
+            message=f"{customer_name} asked to talk to someone right away in Live Support.",
+            is_global=True,
+            target_role=RoleEnum.admin,
+        ))
+        db.commit()
+    except Exception as e:
+        print(f"Urgent chat notification error: {e}")
+        db.rollback()
+
+    try:
+        await manager.send_to_user(str(current_user.id), chat_payload)
+        await manager.broadcast_to_staff(chat_payload)
+        await manager.broadcast_to_staff({
+            "type": "urgent_request",
+            "customer_id": str(current_user.id),
+            "customer_name": customer_name,
+            "created_at": urgent_message.created_at.isoformat(),
+        })
+    except Exception as e:
+        print(f"Urgent chat broadcast error: {e}")
+
+    if support["status"] == "available":
+        reply_text = (
+            "Thanks! We've alerted our team and someone will join this chat in a few minutes. "
+            f"For a faster reply you can also message or call us on Viber at {SHOP_VIBER_NUMBER}."
+        )
+    else:
+        reply_text = (
+            "Thanks! Our team is away from chat right now, so the quickest way to reach us is Viber at "
+            f"{SHOP_VIBER_NUMBER}. Your request is flagged and you're first in line when we're back. "
+            "Shop hours are Monday to Saturday, 9:00 AM to 9:00 PM (Manila time)."
+        )
+    try:
+        ack = Chat(
+            user_id=current_user.id,
+            message=reply_text,
+            sender="staff",
+            image_url=None,
+            is_read=0,
+            context_id="support-automation:urgent",
+        )
+        db.add(ack)
+        db.commit()
+        db.refresh(ack)
+        await _broadcast_automated_reply(current_user.id, ack)
+    except Exception as e:
+        print(f"Urgent chat acknowledgement error: {e}")
+        db.rollback()
+
+    return {
+        "status": "requested",
+        "support_status": support["status"],
+        "message": serialize_chat(urgent_message),
+    }
+
+
 @router.websocket("/ws/{user_id}")
 async def websocket_endpoint(
     websocket: WebSocket,

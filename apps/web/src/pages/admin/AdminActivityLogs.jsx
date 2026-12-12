@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, Fragment } from "react"
 import { useTheme } from "../../context/ThemeContext"
-import { DG, G, ADMIN_PAGE_SIZE } from "./_adminShared"
+import { DG, G, ADMIN_PAGE_SIZE, ExportCsvButton, PrintButton } from "./_adminShared"
 import { api } from "../../services/api.js"
 import estingsWordmark from "../../assets/Estings.svg"
 
@@ -24,36 +24,6 @@ const PRINT_ACTION_META = [
   { key: "Export Data",     label: "Export",          cls: "a-export", dot: "#7c3aed" },
   { key: "Password Change", label: "Password Change", cls: "a-pass",   dot: "#ea580c" },
 ]
-
-function PrintBtn({ onClick, isDark }) {
-  return (
-    <button onClick={onClick}
-      className="no-print flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold border rounded-md transition-all active:scale-95"
-      style={{ borderColor: isDark ? "#374151" : "#dde3ec", color: isDark ? "#94a3b8" : "#374151", backgroundColor: isDark ? "#1e293b" : "white" }}
-      onMouseEnter={e => e.currentTarget.style.backgroundColor = isDark ? "#2d3f55" : "#f9fafb"}
-      onMouseLeave={e => e.currentTarget.style.backgroundColor = isDark ? "#1e293b" : "white"}>
-      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
-      </svg>
-      Print
-    </button>
-  )
-}
-
-function ExportCSVBtn({ onClick, isDark }) {
-  return (
-    <button onClick={onClick}
-      className="no-print flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold border rounded-md transition-all active:scale-95"
-      style={{ borderColor: isDark ? "#374151" : "#dde3ec", color: isDark ? "#94a3b8" : "#374151", backgroundColor: isDark ? "#1e293b" : "white" }}
-      onMouseEnter={e => e.currentTarget.style.backgroundColor = isDark ? "#2d3f55" : "#f9fafb"}
-      onMouseLeave={e => e.currentTarget.style.backgroundColor = isDark ? "#1e293b" : "white"}>
-      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-      </svg>
-      Export CSV
-    </button>
-  )
-}
 
 function SelectFilter({ value, onChange, options, minWidth = "130px", isDark }) {
   const bg  = isDark ? "#1e293b" : "white"
@@ -540,8 +510,8 @@ export default function AdminActivityLogs() {
       <div className={`flex items-center justify-between flex-wrap gap-3 ${entered ? "" : "actlogs-rise"}`}>
         <h1 className="text-xl font-bold" style={{ color: isDark ? "#e2e8f0" : "#0f172a" }}>Activity Logs</h1>
         <div className="flex items-center gap-2">
-          <ExportCSVBtn onClick={handleCSV} isDark={isDark} />
-          <PrintBtn onClick={handlePrint} isDark={isDark} />
+          <ExportCsvButton onClick={handleCSV} isDark={isDark} />
+          <PrintButton onClick={handlePrint} isDark={isDark} />
         </div>
       </div>
 

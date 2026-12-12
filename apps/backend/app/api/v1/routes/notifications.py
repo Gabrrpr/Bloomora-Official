@@ -32,8 +32,9 @@ def get_unread_count(
               AND is_read = FALSE
               AND NOT (:is_customer AND type = 'message' AND is_global = true)
               AND NOT (:is_customer AND target_role IS NOT NULL AND target_role != 'customer')
+              AND NOT (:is_rider AND target_role IS NOT NULL AND target_role != 'delivery')
         """),
-        {"uid": str(current_user.id), "is_customer": is_customer}
+        {"uid": str(current_user.id), "is_customer": is_customer, "is_rider": current_user.role == RoleEnum.delivery}
     ).scalar()
     return {"unread_count": result or 0}
 
@@ -52,10 +53,11 @@ def get_notifications(
             WHERE (user_id = :uid OR is_global = true)
               AND NOT (:is_customer AND type = 'message' AND is_global = true)
               AND NOT (:is_customer AND target_role IS NOT NULL AND target_role != 'customer')
+              AND NOT (:is_rider AND target_role IS NOT NULL AND target_role != 'delivery')
             ORDER BY created_at DESC
             LIMIT 30
         """),
-        {"uid": str(current_user.id), "is_customer": is_customer}
+        {"uid": str(current_user.id), "is_customer": is_customer, "is_rider": current_user.role == RoleEnum.delivery}
     ).fetchall()
 
     return [
@@ -79,8 +81,12 @@ def mark_all_read(
     current_user: User = Depends(get_current_user),
 ):
     db.execute(
-        text("UPDATE notifications SET is_read = TRUE WHERE user_id = :uid"),
-        {"uid": str(current_user.id)}
+        text("""
+            UPDATE notifications SET is_read = TRUE
+            WHERE user_id = :uid
+               OR (:is_staff AND is_global = true AND target_role IN ('admin', 'staff'))
+        """),
+        {"uid": str(current_user.id), "is_staff": current_user.role in (RoleEnum.admin, RoleEnum.staff)}
     )
     db.commit()
     return {"status": "success"}
@@ -95,9 +101,10 @@ def mark_read(
     db.execute(
         text("""
             UPDATE notifications SET is_read = TRUE
-            WHERE id = :nid AND user_id = :uid
+            WHERE id = :nid
+              AND (user_id = :uid OR (:is_staff AND is_global = true AND target_role IN ('admin', 'staff')))
         """),
-        {"nid": notification_id, "uid": str(current_user.id)}
+        {"nid": notification_id, "uid": str(current_user.id), "is_staff": current_user.role in (RoleEnum.admin, RoleEnum.staff)}
     )
     db.commit()
     return {"status": "success"}

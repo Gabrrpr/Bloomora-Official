@@ -1,21 +1,21 @@
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import { useTheme } from "../../context/ThemeContext"
-import pageBg5    from "../../assets/PageBG5.webp"
 import aboutImg1  from "../../assets/AboutUsImg1.webp"
 import aboutImg2  from "../../assets/AboutUsImg2.webp"
 import manilaImg  from "../../assets/homepage/ManilaBranch.webp"
 import Footer     from "../../components/Footer"
+import PageHero   from "../../components/PageHero"
+import SkeletonImage from "../../components/SkeletonImage"
+import { SERIF_FONT as SERIF } from "../../utils/serifFont"
 
 const G  = "#2E8B34"
 const DG = "#0C573E"
-const SERIF = "'Fraunces', Georgia, 'Times New Roman', serif"
-const SERIF_URL = "https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,400;1,9..144,500&display=swap"
 
 const STATS = [
-  { num:"67",     label:"years in business" },
-  { num:"50K+",   label:"customers served" },
-  { num:"2",      label:"branch locations" },
-  { num:"1,000+", label:"arrangements a month" },
+  { value:67,   suffix:"",   label:"years in business" },
+  { value:50,   suffix:"K+", label:"customers served" },
+  { value:2,    suffix:"",   label:"branch locations" },
+  { value:1000, suffix:"+",  label:"arrangements a month" },
 ]
 
 const VALUES = [
@@ -42,11 +42,70 @@ const STORY_SLIDES = [
   { img:aboutImg2, label:"Old Railroad Crossing, Fields Avenue, early 70s, Balibago, Angeles City." },
 ]
 
-// A photo printed on paper: white border, caption strip, a slight tilt and a bit of tape.
-function Print({ src, caption, rotate = 0, tape = "center", onOpen, className = "" }) {
-  const img = <img src={src} alt={caption} className="w-full h-full object-cover" draggable={false}/>
+// Petals drifting across the numbers band (negative delays so some are mid-flight on load).
+const PETALS = [
+  { top:"10%", delay:"0s",   dur:"19s", size:24, color:"#F9C6D6" },
+  { top:"56%", delay:"-7s",  dur:"23s", size:18, color:"#F2A7BF" },
+  { top:"30%", delay:"-12s", dur:"21s", size:21, color:"#FBD5E1" },
+  { top:"70%", delay:"-16s", dur:"25s", size:16, color:"#F4B4C8" },
+  { top:"18%", delay:"-4s",  dur:"27s", size:19, color:"#F2A7BF" },
+]
+
+// True once the element has scrolled into view (stays true after that).
+function useInView(ref, threshold = 0.2) {
+  const [inView, setInView] = useState(false)
+  useEffect(() => {
+    const el = ref.current
+    if (!el || inView) return
+    if (typeof IntersectionObserver === "undefined") { setInView(true); return }
+    const io = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) { setInView(true); io.disconnect() }
+    }, { threshold })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [ref, threshold, inView])
+  return inView
+}
+
+// Animates its element in when it scrolls into view.
+// kind "rise" fades and lifts; kind "drop" sets a photo down onto the page.
+function Reveal({ as: Tag = "div", kind = "rise", delay = 0, className = "", style, children }) {
+  const ref = useRef(null)
+  const shown = useInView(ref, 0.18)
   return (
-    <figure className={`au-print ${className}`} style={{ "--r": `${rotate}deg` }}>
+    <Tag ref={ref} className={`au-${kind} ${shown ? "is-in" : ""} ${className}`}
+      style={{ ...style, transitionDelay: shown ? `${delay}ms` : "0ms" }}>
+      {children}
+    </Tag>
+  )
+}
+
+// Counts from 0 up to `value` once `start` turns true.
+function CountUp({ value, start }) {
+  const [n, setN] = useState(0)
+  useEffect(() => {
+    if (!start) return
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) { setN(value); return }
+    let raf
+    let t0
+    const duration = 1600
+    const step = t => {
+      if (t0 === undefined) t0 = t
+      const p = Math.min((t - t0) / duration, 1)
+      setN(Math.round(value * (1 - Math.pow(1 - p, 3))))
+      if (p < 1) raf = requestAnimationFrame(step)
+    }
+    raf = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(raf)
+  }, [start, value])
+  return n.toLocaleString("en-US")
+}
+
+// A photo printed on paper: white border, caption strip, a slight tilt and a bit of tape.
+function Print({ src, caption, rotate = 0, tape = "center", onOpen }) {
+  const img = <SkeletonImage src={src} alt={caption} tone="light" className="w-full h-full object-cover" draggable={false}/>
+  return (
+    <figure className="au-print" style={{ "--r": `${rotate}deg` }}>
       {tape === "center" && <span aria-hidden="true" className="au-tape au-tape-center"/>}
       {tape === "corners" && <>
         <span aria-hidden="true" className="au-tape au-tape-tl"/>
@@ -69,20 +128,12 @@ export default function AboutUs({ onNavigate }) {
   const { isDark } = useTheme()
   const [slideIdx, setSlideIdx] = useState(0)
   const [lightboxOpen, setLightboxOpen] = useState(false)
+  const statsRef = useRef(null)
+  const statsInView = useInView(statsRef, 0.4)
 
   const prevSlide = () => setSlideIdx(i => (i-1+STORY_SLIDES.length)%STORY_SLIDES.length)
   const nextSlide = () => setSlideIdx(i => (i+1)%STORY_SLIDES.length)
   const openPhoto = i => { setSlideIdx(i); setLightboxOpen(true) }
-
-  // Load the serif used for this page's headings (once per session).
-  useEffect(() => {
-    if (document.getElementById("font-fraunces")) return
-    const link = document.createElement("link")
-    link.id = "font-fraunces"
-    link.rel = "stylesheet"
-    link.href = SERIF_URL
-    document.head.appendChild(link)
-  }, [])
 
   // Lightbox: Escape closes, arrow keys switch photos, page scroll is locked.
   useEffect(() => {
@@ -103,16 +154,17 @@ export default function AboutUs({ onNavigate }) {
 
   // ── color tokens ──────────────────────────────────────────────────────────
   const pageBg   = isDark ? "#111827" : "white"
-  const paperBg  = isDark ? "#151d2b" : "#FBF8F2"
   const inkC     = isDark ? "#f3f4f6" : "#1d2a22"
   const bodyC    = isDark ? "#a8adb7" : "#5c5650"
   const accentC  = isDark ? "#4ade80" : DG
+  const roseC    = isDark ? "#F4A9C2" : "#C2416F"
   const ruleC    = isDark ? "#2d3748" : "#e8e0d2"
   const bandBg   = isDark ? "#0b3f2d" : DG
 
   const themeVars = {
-    "--au-accent": accentC,
-    "--au-print-bg": isDark ? "#f1ece2" : "#ffffff",
+    "--au-rose": roseC,
+    "--au-ink": inkC,
+    "--au-print-bg": isDark ? "#f1ece2" : "#FCFAF5",
     "--au-caption": "#6b5e4e",
     "--au-tape": isDark ? "rgba(214,200,168,0.55)" : "rgba(226,212,180,0.78)",
     "--au-shadow": isDark
@@ -131,12 +183,34 @@ export default function AboutUs({ onNavigate }) {
         @keyframes pageRise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
         @keyframes lbFade{from{opacity:0}to{opacity:1}}
         @keyframes lbZoom{from{opacity:0;transform:scale(0.88)}to{opacity:1;transform:scale(1)}}
+        @keyframes auDrift{
+          0%{transform:translate3d(-60px,0,0) rotate(0deg)}
+          25%{transform:translate3d(25vw,18px,0) rotate(130deg)}
+          50%{transform:translate3d(50vw,-8px,0) rotate(250deg)}
+          75%{transform:translate3d(75vw,20px,0) rotate(390deg)}
+          100%{transform:translate3d(calc(100vw + 60px),6px,0) rotate(520deg)}
+        }
 
         .au-serif{font-family:${SERIF};font-optical-sizing:auto;letter-spacing:-0.01em}
+        .au-h em{font-style:italic;font-weight:400;color:var(--au-rose)}
+
+        /* scroll-in animations */
+        .au-rise{opacity:0;transform:translateY(22px);transition:opacity .7s ease,transform .8s cubic-bezier(.22,1,.36,1)}
+        .au-rise.is-in{opacity:1;transform:none}
+        .au-drop{opacity:0;transform:translateY(-40px) rotate(var(--tilt,-7deg)) scale(1.05);
+          transition:opacity .45s ease,transform 1.05s cubic-bezier(.34,1.4,.55,1)}
+        .au-drop.is-in{opacity:1;transform:none}
+
+        /* hand-drawn underline under an accent word */
+        .au-squiggle-wrap{position:relative;display:inline-block;white-space:nowrap}
+        .au-squiggle{position:absolute;left:-3%;bottom:-0.22em;width:106%;height:auto;overflow:visible;pointer-events:none}
+        .au-squiggle path{fill:none;stroke:var(--au-rose);stroke-width:2.4;stroke-linecap:round;
+          stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset 1.1s cubic-bezier(.65,0,.35,1) .6s}
+        .is-in .au-squiggle path{stroke-dashoffset:0}
 
         .au-dropcap::first-letter{
           font-family:${SERIF};float:left;font-size:4.3em;line-height:.8;font-weight:500;
-          padding:.07em .09em 0 0;color:var(--au-accent);
+          padding:.07em .09em 0 0;color:var(--au-rose);
         }
 
         .au-print{
@@ -144,7 +218,7 @@ export default function AboutUs({ onNavigate }) {
           transform:rotate(var(--r));box-shadow:var(--au-shadow);
           transition:transform .45s cubic-bezier(.22,1,.36,1),box-shadow .45s ease;
         }
-        .au-print:hover{transform:rotate(0deg) translateY(-4px);box-shadow:var(--au-shadow-lift);z-index:3}
+        .au-print:hover{transform:rotate(0deg) translateY(-6px) scale(1.015);box-shadow:var(--au-shadow-lift);z-index:3}
         .au-print-caption{
           font-family:${SERIF};font-style:italic;font-size:13.5px;line-height:1.4;
           color:var(--au-caption);padding:11px 4px 14px;
@@ -154,40 +228,48 @@ export default function AboutUs({ onNavigate }) {
         .au-tape-tl{top:-6px;left:-26px;width:84px;transform:rotate(-36deg)}
         .au-tape-tr{top:-6px;right:-26px;width:84px;transform:rotate(36deg)}
 
-        .au-btn{transition:background-color .2s ease,color .2s ease,border-color .2s ease}
+        /* petals over the numbers band */
+        .au-petal{position:absolute;left:0;pointer-events:none;opacity:.85;
+          animation:auDrift var(--dur) linear var(--delay) infinite;will-change:transform}
+
+        /* values: plain rows with a quiet gray divider */
+        .au-vrow dt{color:var(--au-ink)}
+
+        .au-btn{transition:background-color .2s ease,color .2s ease,border-color .2s ease,transform .2s ease}
+        .au-btn:hover{transform:translateY(-1px)}
+        .au-btn .au-arrow{transition:transform .25s cubic-bezier(.22,1,.36,1)}
+        .au-btn:hover .au-arrow{transform:translateX(4px)}
 
         @media (prefers-reduced-motion: reduce){
-          .au-print{transition:none}
+          .au-rise,.au-drop{opacity:1;transform:none;transition:none}
+          .au-squiggle path{stroke-dashoffset:0;transition:none}
+          .au-petal{display:none}
+          .au-print,.au-btn,.au-btn .au-arrow{transition:none}
           .au-print:hover{transform:rotate(var(--r))}
         }
       `}</style>
 
-      {/* Hero - image-based, always looks good */}
-      <div className="relative overflow-hidden max-w-[1920px] mx-auto" style={{ minHeight:"280px", animation:"pageRise 0.6s ease 0.05s both" }}>
-        <img src={pageBg5} alt="" className="absolute inset-0 w-full h-full object-cover"/>
-        <div className="absolute inset-0" style={{ background:"linear-gradient(to right,rgba(12,87,62,0.88) 0%,rgba(12,87,62,0.65) 60%,rgba(12,87,62,0.3) 100%)" }}/>
-        <div className="relative z-10 max-w-5xl mx-auto px-6 sm:px-10 py-20">
-          <div className="max-w-2xl">
-            <p className="text-xs font-bold tracking-widest uppercase mb-4" style={{ color:"#86efac" }}>About Esting's</p>
-            <h1 className="text-4xl sm:text-5xl font-bold text-white leading-tight mb-5">
-              Where every bloom<br/>tells a story
-            </h1>
-            <p className="text-lg leading-relaxed" style={{ color:"rgba(255,255,255,0.8)" }}>
-              We create floral arrangements that help you say what words sometimes can't. Simple, thoughtful, and made with care.
-            </p>
-          </div>
-        </div>
-      </div>
+      <PageHero
+        eyebrow="About Esting's"
+        title={<>Where every bloom<br/>tells a <em>story</em></>}
+        subtitle="We create floral arrangements that help you say what words sometimes can't. Simple, thoughtful, and made with care."
+      />
 
       {/* Story, with the archive photos laid out like an album page */}
-      <section style={{ backgroundColor: paperBg, animation:"pageRise 0.6s ease 0.16s both" }}>
-        <div className="max-w-5xl mx-auto px-6 sm:px-10 py-20 sm:py-24">
+      <section style={{ backgroundColor: pageBg }}>
+        <div className="max-w-6xl mx-auto px-6 sm:px-10 py-20 sm:py-24">
           <div className="grid md:grid-cols-[1fr_0.92fr] gap-16 lg:gap-20 items-center">
 
-            <div>
+            <Reveal>
               <p className="au-serif italic text-lg mb-4" style={{ color: accentC }}>Est. 1959, San Fernando, Pampanga</p>
-              <h2 className="au-serif text-[34px] sm:text-[42px] font-medium leading-[1.1] mb-8" style={{ color: inkC }}>
-                From a small flower shop to a name people trust
+              <h2 className="au-serif au-h text-[34px] sm:text-[42px] font-medium leading-[1.1] mb-8" style={{ color: inkC }}>
+                From a small flower shop to a name people{" "}
+                <span className="au-squiggle-wrap">
+                  <em>trust</em>
+                  <svg className="au-squiggle" viewBox="0 0 120 14" aria-hidden="true">
+                    <path d="M3 9 C 18 3, 30 13, 46 8 S 74 3, 90 8 S 110 11, 117 6" pathLength="1"/>
+                  </svg>
+                </span>
               </h2>
               <div className="space-y-5">
                 <p className="au-dropcap text-[17px] leading-8" style={{ color: inkC }}>
@@ -200,46 +282,65 @@ export default function AboutUs({ onNavigate }) {
                   Today, the business is being carried forward by the children of the original owners, continuing what was built with love and consistency through the years. Every arrangement is still made by our team with the same attention and care we've always had: fresh flowers, honest craftsmanship, and service people can rely on.
                 </p>
               </div>
-            </div>
+            </Reveal>
 
             <div className="flex flex-col gap-10 md:gap-0 pt-4">
-              <Print src={STORY_SLIDES[0].img} caption={STORY_SLIDES[0].label} rotate={2.2}
-                onOpen={() => openPhoto(0)} className="w-[84%] md:w-[72%] self-end"/>
-              <Print src={STORY_SLIDES[1].img} caption={STORY_SLIDES[1].label} rotate={-3}
-                onOpen={() => openPhoto(1)} className="w-[84%] md:w-[72%] self-start md:mt-5"/>
+              <Reveal kind="drop" delay={150} className="w-[84%] md:w-[72%] self-end" style={{ "--tilt":"8deg" }}>
+                <Print src={STORY_SLIDES[0].img} caption={STORY_SLIDES[0].label} rotate={2.2} onOpen={() => openPhoto(0)}/>
+              </Reveal>
+              <Reveal kind="drop" delay={380} className="w-[84%] md:w-[72%] self-start md:mt-5" style={{ "--tilt":"-9deg" }}>
+                <Print src={STORY_SLIDES[1].img} caption={STORY_SLIDES[1].label} rotate={-3} onOpen={() => openPhoto(1)}/>
+              </Reveal>
             </div>
           </div>
         </div>
       </section>
 
       {/* Numbers */}
-      <section style={{ backgroundColor: bandBg }}>
-        <dl className="max-w-5xl mx-auto px-6 sm:px-10 py-12 sm:py-14 grid grid-cols-2 lg:grid-cols-4 gap-y-10">
-          {STATS.map(({ num, label }, i) => (
-            <div key={label}
+      <section className="relative overflow-hidden" style={{ backgroundColor: bandBg }}>
+        {PETALS.map((p, i) => (
+          <svg key={i} aria-hidden="true" viewBox="0 0 20 20" className="au-petal"
+            style={{ top: p.top, width: p.size, height: p.size, "--dur": p.dur, "--delay": p.delay }}>
+            <path d="M10 1.5 C 16 5.5, 16.5 12.5, 10 18.5 C 3.5 12.5, 4 5.5, 10 1.5 Z" fill={p.color}/>
+            <path d="M10 4 C 10.6 8, 10.6 12, 10 16" fill="none" stroke="rgba(194,65,111,0.35)" strokeWidth="0.8" strokeLinecap="round"/>
+          </svg>
+        ))}
+        <dl ref={statsRef} className="relative max-w-6xl mx-auto px-6 sm:px-10 py-12 sm:py-14 grid grid-cols-2 lg:grid-cols-4 gap-y-10">
+          {STATS.map(({ value, suffix, label }, i) => (
+            <Reveal key={label} delay={i * 110}
               className={`flex flex-col ${i % 2 === 1 ? "border-l pl-6" : ""} ${i > 0 ? "lg:border-l lg:pl-8" : ""}`}
               style={{ borderColor:"rgba(255,255,255,0.16)" }}>
               <dt className="text-sm mt-2" style={{ color:"rgba(236,253,243,0.7)" }}>{label}</dt>
-              <dd className="au-serif order-first m-0 text-[44px] sm:text-[54px] leading-none" style={{ color:"#F6F1E7" }}>{num}</dd>
-            </div>
+              <dd className="au-serif order-first m-0 text-[44px] sm:text-[54px] leading-none tabular-nums" style={{ color:"#F6F1E7" }}
+                aria-label={`${value.toLocaleString("en-US")}${suffix}`}>
+                <span aria-hidden="true">
+                  <CountUp value={value} start={statsInView}/>
+                  {suffix && <span className="italic" style={{ color:"#F2C4D3" }}>{suffix}</span>}
+                </span>
+              </dd>
+            </Reveal>
           ))}
         </dl>
       </section>
 
       {/* Values */}
       <section style={{ backgroundColor: pageBg }}>
-        <div className="max-w-5xl mx-auto px-6 sm:px-10 py-20 sm:py-24">
+        <div className="max-w-6xl mx-auto px-6 sm:px-10 py-20 sm:py-24">
           <div className="grid md:grid-cols-12 gap-x-12 gap-y-10">
-            <div className="md:col-span-4">
+            <Reveal className="md:col-span-4">
               <p className="au-serif italic text-lg mb-3" style={{ color: accentC }}>What we stand for</p>
-              <h2 className="au-serif text-[34px] sm:text-[40px] font-medium leading-[1.1]" style={{ color: inkC }}>Our values</h2>
-            </div>
+              <h2 className="au-serif au-h text-[34px] sm:text-[40px] font-medium leading-[1.1]" style={{ color: inkC }}>
+                Our <em>values</em>
+              </h2>
+            </Reveal>
             <dl className="md:col-span-8 m-0" style={{ borderBottom:`1px solid ${ruleC}` }}>
-              {VALUES.map(({ title, desc }) => (
-                <div key={title} className="grid sm:grid-cols-[190px_1fr] gap-x-8 gap-y-2 py-7" style={{ borderTop:`1px solid ${ruleC}` }}>
-                  <dt className="au-serif text-[21px] leading-snug" style={{ color: inkC }}>{title}</dt>
+              {VALUES.map(({ title, desc }, i) => (
+                <Reveal key={title} delay={i * 100}
+                  className="au-vrow grid sm:grid-cols-[190px_1fr] gap-x-8 gap-y-2 py-7"
+                  style={{ borderTop:`1px solid ${ruleC}` }}>
+                  <dt className="au-serif text-[21px] leading-snug">{title}</dt>
                   <dd className="m-0 text-[15.5px] leading-7" style={{ color: bodyC }}>{desc}</dd>
-                </div>
+                </Reveal>
               ))}
             </dl>
           </div>
@@ -247,30 +348,37 @@ export default function AboutUs({ onNavigate }) {
       </section>
 
       {/* Visit: the Manila shop today */}
-      <section style={{ backgroundColor: paperBg }}>
-        <div className="max-w-5xl mx-auto px-6 sm:px-10 py-20 sm:py-24">
+      <section style={{ backgroundColor: pageBg }}>
+        <div className="max-w-6xl mx-auto px-6 sm:px-10">
+          <hr className="m-0 border-0 border-t" style={{ borderColor: ruleC }}/>
+        </div>
+        <div className="max-w-6xl mx-auto px-6 sm:px-10 py-20 sm:py-24">
           <div className="grid md:grid-cols-2 gap-14 lg:gap-20 items-center">
-            <Print src={manilaImg} caption="Our Manila branch today, on Laon-Laan in Sampaloc." rotate={-1.5}
-              tape="corners" className="w-[90%] sm:w-[80%] md:w-full max-w-[440px] mx-auto md:mx-0"/>
+            <Reveal kind="drop" className="w-[90%] sm:w-[80%] md:w-full max-w-[440px] mx-auto md:mx-0" style={{ "--tilt":"-8deg" }}>
+              <Print src={manilaImg} caption="Our Manila branch today, on Laon-Laan in Sampaloc." rotate={-1.5} tape="corners"/>
+            </Reveal>
 
-            <div>
+            <Reveal delay={150}>
               <p className="au-serif italic text-lg mb-3" style={{ color: accentC }}>Visit us</p>
-              <h2 className="au-serif text-[34px] sm:text-[40px] font-medium leading-[1.1] mb-6" style={{ color: inkC }}>
-                Drop by the shop
+              <h2 className="au-serif au-h text-[34px] sm:text-[40px] font-medium leading-[1.1] mb-6" style={{ color: inkC }}>
+                Drop by the <em>shop</em>
               </h2>
               <p className="text-[15.5px] leading-7" style={{ color: bodyC }}>
                 1605 Laon-Laan corner Dos Castillas Street,<br className="hidden sm:inline"/> Sampaloc, Manila
               </p>
               <p className="text-[15.5px] leading-7 mb-8" style={{ color: bodyC }}>
-                Open daily, 9:00 AM to 9:00 PM
+                Monday to Saturday, 9:00 AM to 9:00 PM
               </p>
               <div className="flex flex-wrap items-center gap-3">
                 <button type="button" onClick={() => onNavigate?.("shop")}
-                  className="au-btn rounded-full px-6 py-3 text-sm font-semibold text-white"
+                  className="au-btn inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-white"
                   style={{ backgroundColor: DG }}
                   onMouseEnter={e => e.currentTarget.style.backgroundColor = G}
                   onMouseLeave={e => e.currentTarget.style.backgroundColor = DG}>
                   Shop arrangements
+                  <svg className="au-arrow w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2.2} viewBox="0 0 24 24" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3"/>
+                  </svg>
                 </button>
                 <button type="button" onClick={() => onNavigate?.("contact")}
                   className="au-btn rounded-full px-6 py-3 text-sm font-semibold"
@@ -280,7 +388,7 @@ export default function AboutUs({ onNavigate }) {
                   Get directions
                 </button>
               </div>
-            </div>
+            </Reveal>
           </div>
         </div>
       </section>

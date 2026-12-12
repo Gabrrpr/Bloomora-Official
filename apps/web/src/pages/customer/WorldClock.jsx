@@ -1,14 +1,15 @@
-import { useState, useEffect } from "react"
+import { useState } from "react"
 import { useTheme } from "../../context/ThemeContext"
-import pageBg5 from "../../assets/PageBG5.webp"
 import Footer  from "../../components/Footer"
+import PageHero from "../../components/PageHero"
+import { SERIF_FONT as SERIF } from "../../utils/serifFont"
+import { SHOP_TZ, shopStatus, timeParts, useNow } from "../../utils/shopHours"
 
-const PH_TZ = "Asia/Manila"
-const G      = "#2E8B34"
-const DG     = "#0C573E"
+const PH_TZ = SHOP_TZ
+const G     = "#2E8B34"
+const DG    = "#0C573E"
 
 const COUNTRIES = [
-  { code:"PH", name:"Philippines",    city:"Manila",      tz:"Asia/Manila",         region:"Home",         isPH:true },
   { code:"SA", name:"Saudi Arabia",   city:"Riyadh",      tz:"Asia/Riyadh",         region:"Middle East" },
   { code:"AE", name:"UAE",            city:"Dubai",       tz:"Asia/Dubai",          region:"Middle East" },
   { code:"QA", name:"Qatar",          city:"Doha",        tz:"Asia/Qatar",          region:"Middle East" },
@@ -27,26 +28,23 @@ const COUNTRIES = [
 const REGIONS = ["All", "Middle East", "Asia-Pacific", "North America", "Europe"]
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-function getStatus(tz) {
-  const h = parseInt(new Date().toLocaleString("en-US", { timeZone:tz, hour:"numeric", hour12:false }))
+function phaseOf(h) {
   if (h >= 6 && h < 17)  return "day"
   if (h >= 17 && h < 21) return "evening"
   return "night"
 }
 
-// Soft, brand-neutral day/night descriptors — no dashboard dots.
-const SunIcon = (p) => <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" {...p}><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/></svg>
-const SunsetIcon = (p) => <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" {...p}><path d="M12 10V3M5.6 6.6l1.4 1.4M2 14h2M20 14h2M17 8l1.4-1.4M22 20H2M16 14a4 4 0 0 0-8 0"/></svg>
-const MoonIcon = (p) => <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" {...p}><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+const SunIcon = (p) => <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...p}><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/></svg>
+const SunsetIcon = (p) => <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...p}><path d="M12 10V3M5.6 6.6l1.4 1.4M2 14h2M20 14h2M17 8l1.4-1.4M22 20H2M16 14a4 4 0 0 0-8 0"/></svg>
+const MoonIcon = (p) => <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...p}><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
 
-const STATUS = {
+const PHASE = {
   day:     { label:"Daytime", Icon:SunIcon },
   evening: { label:"Evening", Icon:SunsetIcon },
   night:   { label:"Night",   Icon:MoonIcon },
 }
 
-function getOffset(tz) {
-  const now = new Date()
+function getOffset(tz, now) {
   const ph  = new Date(now.toLocaleString("en-US", { timeZone:PH_TZ }))
   const loc = new Date(now.toLocaleString("en-US", { timeZone:tz }))
   const diff = (loc - ph) / 3_600_000
@@ -57,208 +55,255 @@ function getOffset(tz) {
   return { label: mins ? `${hrs}h ${mins}m` : `${hrs}h`, ahead: diff > 0 }
 }
 
+function to12h(h, m) {
+  return { hm: `${h % 12 || 12}:${String(m).padStart(2, "0")}`, ap: h < 12 ? "AM" : "PM" }
+}
+
 // ── Flag ──────────────────────────────────────────────────────────────────────
-function Flag({ code, size = 20 }) {
-  const lower = code.toLowerCase()
+function Flag({ code, size = 16 }) {
   return (
     <img
-      src={`https://flagcdn.com/w40/${lower}.png`}
-      alt={code}
-      style={{ width:size*1.4, height:size, objectFit:"cover", borderRadius:"3px", flexShrink:0, border:"1px solid rgba(0,0,0,0.08)" }}
+      src={`https://flagcdn.com/w40/${code.toLowerCase()}.png`}
+      alt=""
+      style={{ width:size*1.4, height:size, objectFit:"cover", borderRadius:"2px", flexShrink:0, boxShadow:"0 0 0 1px rgba(0,0,0,0.08)" }}
       onError={e => { e.target.style.display="none" }}
     />
   )
 }
 
-// ── Digital time ──────────────────────────────────────────────────────────────
-function DigitalTime({ tz, large, isDark }) {
-  const get = () => new Date().toLocaleTimeString("en-PH", { timeZone:tz, hour:"2-digit", minute:"2-digit", hour12:true })
-  const [t, setT] = useState(get)
-  useEffect(() => { const id=setInterval(()=>setT(get()),1000); return ()=>clearInterval(id) }, [tz])
-  const [hm, ap] = t.split(" ")
+// ── Manila wall clock ─────────────────────────────────────────────────────────
+function AnalogClock({ h, m, s, label }) {
+  const hourA = (h % 12) * 30 + m * 0.5
+  const minA  = m * 6 + s * 0.1
+  const secA  = s * 6
   return (
-    <div className="flex items-baseline gap-1.5">
-      <span style={{
-        fontSize: large ? "clamp(30px,5vw,44px)" : "26px",
-        fontWeight: 700,
-        color: large ? (isDark?"#4ade80":DG) : (isDark?"#f1f5f9":"#111827"),
-        letterSpacing: "-0.02em",
-        lineHeight: 1,
-        fontVariantNumeric: "tabular-nums",
-      }}>{hm}</span>
-      <span style={{ fontSize: large?"15px":"13px", fontWeight:600, color:isDark?"#64748b":"#94a3b8" }}>{ap}</span>
+    <svg viewBox="0 0 200 200" className="wc-clock w-full h-auto" role="img" aria-label={label}>
+      <circle cx="100" cy="100" r="96" fill="var(--wc-face)" stroke="var(--wc-rule)" strokeWidth="1.5"/>
+      <circle cx="100" cy="100" r="89" fill="none" stroke="var(--wc-rule)" strokeWidth="1"/>
+      {Array.from({ length: 60 }, (_, i) => {
+        if (i % 15 === 0) return null
+        const major = i % 5 === 0
+        return (
+          <line key={i} x1="100" y1={major ? 15 : 16} x2="100" y2={major ? 25 : 19}
+            stroke="var(--wc-ink)" strokeOpacity={major ? 0.55 : 0.22} strokeWidth={major ? 2 : 1} strokeLinecap="round"
+            transform={`rotate(${i * 6} 100 100)`}/>
+        )
+      })}
+      {[["12", 100, 32], ["3", 168, 100], ["6", 100, 168], ["9", 32, 100]].map(([t, x, y]) => (
+        <text key={t} x={x} y={y} textAnchor="middle" dominantBaseline="central" className="wc-serif"
+          fontSize="21" fontStyle="italic" fill="var(--wc-ink)" fillOpacity="0.8">{t}</text>
+      ))}
+      <text x="100" y="138" textAnchor="middle" className="wc-serif" fontSize="10.5" fontStyle="italic" fill="var(--wc-ink)" fillOpacity="0.45">Esting's</text>
+      <line x1="100" y1="112" x2="100" y2="58" stroke="var(--wc-ink)" strokeWidth="6" strokeLinecap="round" transform={`rotate(${hourA} 100 100)`}/>
+      <line x1="100" y1="116" x2="100" y2="34" stroke="var(--wc-ink)" strokeWidth="3.5" strokeLinecap="round" transform={`rotate(${minA} 100 100)`}/>
+      <g transform={`rotate(${secA} 100 100)`}>
+        <line x1="100" y1="124" x2="100" y2="30" stroke="var(--wc-rose)" strokeWidth="1.5" strokeLinecap="round"/>
+        <circle cx="100" cy="30" r="3" fill="var(--wc-rose)"/>
+      </g>
+      <circle cx="100" cy="100" r="5.5" fill="var(--wc-rose)"/>
+      <circle cx="100" cy="100" r="2" fill="var(--wc-face)"/>
+    </svg>
+  )
+}
+
+// ── 24-hour strip: night, day, evening, night, with a marker at "now" ────────
+function DayStrip({ h, m }) {
+  const pct = ((h * 60 + m) / 1440) * 100
+  return (
+    <div className="wc-strip relative h-2 rounded-full" aria-hidden="true">
+      <span className="wc-marker absolute top-1/2 w-3.5 h-3.5 rounded-full" style={{ left:`${pct}%` }}/>
     </div>
   )
 }
 
-function DateStr({ tz, isDark }) {
-  const get = () => new Date().toLocaleDateString("en-PH", { timeZone:tz, weekday:"short", month:"short", day:"numeric" })
-  const [d, setD] = useState(get)
-  useEffect(() => { const id=setInterval(()=>setD(get()),10000); return ()=>clearInterval(id) }, [tz])
-  return <span style={{ fontSize:"12.5px", color:isDark?"#94a3b8":"#6b7280" }}>{d}</span>
-}
-
-// ── PH featured card ──────────────────────────────────────────────────────────
-function PHBanner({ isDark }) {
-  const bg    = isDark ? "#1a2332" : "white"
-  const bdr   = isDark ? "rgba(74,222,128,0.3)" : "rgba(46,139,52,0.3)"
-  const nameC = isDark ? "#f1f5f9" : "#1f2937"
-  const subC  = isDark ? "#94a3b8" : "#6b7280"
-  const tagBg = isDark ? "rgba(74,222,128,0.12)" : "#f0fdf4"
-  const tagC  = isDark ? "#4ade80" : G
-
-  return (
-    <div className="rounded-2xl mb-8 p-5 sm:p-8"
-      style={{ backgroundColor:bg, border:`1px solid ${bdr}`, boxShadow: isDark?"0 8px 32px rgba(0,0,0,0.3)":"0 8px 32px rgba(12,87,62,0.08)" }}>
-      <div className="flex flex-col sm:flex-row sm:items-center gap-5 sm:gap-8">
-        <div className="flex-1 text-center sm:text-left">
-          <div className="flex items-center justify-center sm:justify-start gap-2 mb-3">
-            <Flag code="PH" size={18}/>
-            <span className="text-xs font-bold uppercase tracking-widest" style={{ color:tagC }}>Your Local Time</span>
-          </div>
-          <p style={{ fontSize:"15px", fontWeight:600, color:nameC, marginBottom:"10px" }}>Philippines — Manila</p>
-          <DigitalTime tz={PH_TZ} large isDark={isDark}/>
-          <p style={{ fontSize:"12.5px", color:subC, marginTop:"8px" }}>UTC +08:00 · Philippine Standard Time</p>
-        </div>
-        <div className="flex sm:flex-shrink-0 justify-center">
-          <span className="px-4 py-2 rounded-full text-sm font-semibold" style={{ backgroundColor:tagBg, color:tagC }}>
-            Home Base
-          </span>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-// ── Clock card ────────────────────────────────────────────────────────────────
-function ClockCard({ country, isDark }) {
-  const [status, setStatus] = useState(() => getStatus(country.tz))
-  useEffect(() => { const id=setInterval(()=>setStatus(getStatus(country.tz)),5000); return ()=>clearInterval(id) }, [country.tz])
-
-  const diff = getOffset(country.tz)
-  const st   = STATUS[status]
-  const Icon = st.Icon
-
-  const cardBg  = isDark ? "#1a2332" : "white"
-  const cardBdr = isDark ? "#2d3748" : "#e5e7eb"
-  const accent  = isDark ? "#4ade80" : G
-  const nameC   = isDark ? "#e5e7eb" : "#1f2937"
-  const cityC   = isDark ? "#94a3b8" : "#6b7280"
-  const mutedC  = isDark ? "#94a3b8" : "#6b7280"
-  const chipBg  = isDark ? "rgba(255,255,255,0.05)" : "#f3f4f6"
-  const chipC   = isDark ? "#cbd5e1" : "#4b5563"
-
-  return (
-    <div className="rounded-2xl p-4 sm:p-5"
-      style={{ backgroundColor:cardBg, border:`1px solid ${cardBdr}`, transition:"transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease" }}
-      onMouseEnter={e => { e.currentTarget.style.transform="translateY(-4px)"; e.currentTarget.style.boxShadow = isDark ? "0 14px 30px rgba(0,0,0,0.45)" : "0 14px 30px rgba(46,139,52,0.12)"; e.currentTarget.style.borderColor = accent }}
-      onMouseLeave={e => { e.currentTarget.style.transform="none"; e.currentTarget.style.boxShadow="none"; e.currentTarget.style.borderColor = cardBdr }}>
-
-      {/* Header: flag + place, offset chip */}
-      <div className="flex items-start justify-between gap-2 mb-4">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <Flag code={country.code} size={18}/>
-          <div className="min-w-0">
-            <p className="text-[13px] font-semibold leading-tight truncate" style={{ color:nameC }}>{country.name}</p>
-            <p style={{ fontSize:"11.5px", color:cityC }}>{country.city}</p>
-          </div>
-        </div>
-        <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap"
-          style={{ backgroundColor:chipBg, color:chipC }}>
-          {diff ? `${diff.ahead ? "+" : "−"}${diff.label}` : "Same"}
-        </span>
-      </div>
-
-      {/* Time */}
-      <DigitalTime tz={country.tz} isDark={isDark}/>
-      <div className="mt-1.5">
-        <DateStr tz={country.tz} isDark={isDark}/>
-      </div>
-
-      {/* Day/night descriptor — subtle, no dashboard dot */}
-      <div className="flex items-center gap-1.5 mt-3 pt-3" style={{ borderTop:`1px solid ${cardBdr}`, color:mutedC }}>
-        <Icon />
-        <span style={{ fontSize:"11.5px", fontWeight:500 }}>{st.label}</span>
-      </div>
-    </div>
-  )
-}
+const SCALE = [["12 AM", 0], ["6 AM", 25], ["12 PM", 50], ["6 PM", 75], ["12 AM", 100]]
+const ROW_COLS = "grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1.1fr)_150px_minmax(0,1.7fr)_120px]"
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 export default function WorldClock({ onNavigate }) {
   const { isDark } = useTheme()
   const [region, setRegion] = useState("All")
+  const now = useNow(1000)
 
-  const pageBg    = isDark ? "#0f172a" : "white"
-  const sectionBg = isDark ? "#0f172a" : "#F7F8FA"
-  const headingC  = isDark ? "#f3f4f6" : "#1f2937"
-  const labelC    = isDark ? "#94a3b8" : "#9ca3af"
-  const accent    = isDark ? "#4ade80" : G
-  const btnAct    = { backgroundColor: accent, color: isDark ? "#0f172a" : "white", border:`1px solid ${accent}` }
-  const btnInact  = {
-    backgroundColor: "transparent",
-    color: isDark ? "#94a3b8" : "#6b7280",
-    border: isDark ? "1px solid #2d3748" : "1px solid #e5e7eb",
+  // ── color tokens ──────────────────────────────────────────────────────────
+  const pageBg  = isDark ? "#111827" : "#ffffff"
+  const inkC    = isDark ? "#f3f4f6" : "#1d2a22"
+  const bodyC   = isDark ? "#a8adb7" : "#5c5650"
+  const mutedC  = isDark ? "#8b93a1" : "#8f877e"
+  const accentC = isDark ? "#4ade80" : DG
+  const roseC   = isDark ? "#F4A9C2" : "#C2416F"
+  const ruleC   = isDark ? "#2d3748" : "#e8e0d2"
+  const night   = isDark ? "#27324a" : "#DDE3EE"
+  const day     = isDark ? "#5e5333" : "#F6E1AE"
+  const evening = isDark ? "#5a3546" : "#F2C4D2"
+
+  const themeVars = {
+    "--wc-ink": inkC,
+    "--wc-muted": mutedC,
+    "--wc-accent": accentC,
+    "--wc-rose": roseC,
+    "--wc-rule": ruleC,
+    "--wc-bg": pageBg,
+    "--wc-face": isDark ? "#1a2332" : "#FCFAF5",
   }
 
-  const others = COUNTRIES.filter(c => !c.isPH && (region === "All" || c.region === region))
+  const ph = timeParts(PH_TZ, now)
+  const phTime = to12h(ph.h, ph.m)
+  const shop = shopStatus(now)
+  const others = COUNTRIES.filter(c => region === "All" || c.region === region)
 
   return (
-    <div className="min-h-screen" style={{ backgroundColor: pageBg }}>
-      <style>{`@keyframes pageRise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}`}</style>
+    <div className="min-h-screen" style={{ backgroundColor: pageBg, ...themeVars }}>
+      <style>{`
+        @keyframes pageRise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+        @keyframes wcPing{0%{transform:scale(1);opacity:.5}100%{transform:scale(2.6);opacity:0}}
 
-      {/* Hero — matches About Us */}
-      <div className="relative overflow-hidden max-w-[1920px] mx-auto" style={{ minHeight:"280px", animation:"pageRise 0.6s ease 0.05s both" }}>
-        <img src={pageBg5} alt="" className="absolute inset-0 w-full h-full object-cover"/>
-        <div className="absolute inset-0"
-          style={{ background:"linear-gradient(to right,rgba(12,87,62,0.92) 0%,rgba(12,87,62,0.72) 55%,rgba(12,87,62,0.38) 100%)" }}/>
-        <div className="relative z-10 max-w-5xl mx-auto px-5 sm:px-10 py-14 sm:py-20">
-          <div className="max-w-2xl">
-            <p className="text-xs font-bold tracking-widest uppercase mb-3 sm:mb-4" style={{ color:"#86efac" }}>Help Center</p>
-            <h1 className="text-3xl sm:text-5xl font-bold text-white leading-tight mb-4 sm:mb-5">World Clock</h1>
-            <p className="text-sm sm:text-lg leading-relaxed" style={{ color:"rgba(255,255,255,0.8)" }}>
-              Sending flowers to a loved one abroad? Check the local time at their destination so your arrangement arrives at just the right moment.
+        .wc-serif{font-family:${SERIF};font-optical-sizing:auto;letter-spacing:-0.01em}
+        .wc-h em{font-style:italic;font-weight:400;color:var(--wc-rose)}
+        .wc-clock{filter:drop-shadow(0 14px 24px rgba(60,40,20,${isDark ? "0.35" : "0.12"}))}
+
+        .wc-tabs{scrollbar-width:none}
+        .wc-tabs::-webkit-scrollbar{display:none}
+        .wc-tab{position:relative;padding:0 0 12px;font-size:14px;white-space:nowrap;color:var(--wc-muted);transition:color .2s ease;cursor:pointer}
+        .wc-tab:hover{color:var(--wc-ink)}
+        .wc-tab::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;border-radius:2px;background:var(--wc-accent);transform:scaleX(0);transition:transform .3s cubic-bezier(.22,1,.36,1)}
+        .wc-tab.is-on{color:var(--wc-ink);font-weight:600}
+        .wc-tab.is-on::after{transform:scaleX(1)}
+
+        .wc-row{position:relative;animation:pageRise .5s ease both}
+        .wc-city{color:var(--wc-ink)}
+
+        .wc-strip{background:linear-gradient(to right,${night} 0%,${night} 22%,${day} 28%,${day} 69%,${evening} 73.5%,${evening} 85%,${night} 90%,${night} 100%)}
+        .wc-marker{background:var(--wc-accent);box-shadow:0 0 0 3px var(--wc-bg);transform:translate(-50%,-50%);transition:transform .3s cubic-bezier(.22,1,.36,1)}
+        .wc-row:hover .wc-marker{transform:translate(-50%,-50%) scale(1.3)}
+
+        .wc-dot{position:relative;width:8px;height:8px;border-radius:9999px;flex-shrink:0}
+        .wc-dot.is-open::after{content:"";position:absolute;inset:0;border-radius:9999px;background:inherit;animation:wcPing 1.8s ease-out infinite}
+
+        @media (prefers-reduced-motion: reduce){
+          .wc-row{animation:none}
+          .wc-marker,.wc-tab::after{transition:none}
+          .wc-dot.is-open::after{animation:none;opacity:0}
+        }
+      `}</style>
+
+      <PageHero
+        eyebrow="Help Center"
+        title={<>World <em>clock</em></>}
+        subtitle="Sending flowers to a loved one abroad? Check the local time at their destination so your arrangement arrives at just the right moment."
+      />
+
+      {/* Manila */}
+      <section className="max-w-6xl mx-auto px-6 sm:px-10 pt-16 sm:pt-20 pb-16">
+        <div className="grid md:grid-cols-[auto_1fr] gap-10 md:gap-16 items-center" style={{ animation:"pageRise 0.6s ease 0.16s both" }}>
+          <div className="mx-auto md:mx-0 w-[180px] sm:w-[210px]">
+            <AnalogClock h={ph.h} m={ph.m} s={ph.s} label={`Manila time ${phTime.hm} ${phTime.ap}`}/>
+          </div>
+          <div className="text-center md:text-left">
+            <p className="wc-serif italic text-lg mb-2" style={{ color: accentC }}>Here in Manila</p>
+            <p className="wc-serif leading-none" style={{ color: inkC }}>
+              <span className="text-[64px] sm:text-[84px] font-medium tabular-nums">{phTime.hm}</span>
+              <span className="italic text-[26px] sm:text-[32px] ml-2" style={{ color: roseC }}>{phTime.ap}</span>
+            </p>
+            <p className="text-[15.5px] mt-4" style={{ color: bodyC }}>
+              {ph.weekday}, {ph.month} {ph.day}
+              <span className="hidden sm:inline" style={{ color: mutedC }}> · </span>
+              <br className="sm:hidden"/>
+              <span style={{ color: mutedC }}>Philippine Standard Time, UTC+8</span>
+            </p>
+            <p className="flex items-center justify-center md:justify-start gap-2 mt-5 text-[15px]" style={{ color: bodyC }}>
+              <span className={`wc-dot ${shop.open ? "is-open" : ""}`} style={{ background: shop.open ? (isDark ? "#4ade80" : G) : mutedC }}/>
+              <span>
+                Our Manila shop is{" "}
+                <span className="font-semibold" style={{ color: shop.open ? accentC : inkC }}>{shop.open ? "open" : "closed"}</span>
+                {shop.open ? ` ${shop.note}.` : ` and ${shop.note}.`}
+              </span>
             </p>
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* Clock section */}
-      <div style={{ backgroundColor: sectionBg }}>
-        <div className="max-w-5xl mx-auto px-4 sm:px-10 py-10 sm:py-16" style={{ animation:"pageRise 0.6s ease 0.16s both" }}>
+      {/* Around the world */}
+      <section className="max-w-6xl mx-auto px-6 sm:px-10 pb-24">
+        <hr className="m-0 border-0 border-t" style={{ borderColor: ruleC }}/>
 
-          {/* PH featured card */}
-          <PHBanner isDark={isDark}/>
-
-          {/* Section heading + region filter */}
-          <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-6">
-            <div>
-              <p className="text-xs font-bold tracking-widest uppercase mb-2" style={{ color:accent }}>Around the World</p>
-              <h2 className="text-2xl font-bold" style={{ color:headingC }}>Local times abroad</h2>
-            </div>
-            <div className="flex items-center gap-2 flex-wrap">
-              {REGIONS.map(r => (
-                <button key={r} onClick={() => setRegion(r)}
-                  className="text-xs font-semibold px-3.5 py-1.5 rounded-full transition-all"
-                  style={region === r ? btnAct : btnInact}>
-                  {r}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Clock grid */}
-          <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
-            {others.map(c => (
-              <ClockCard key={c.tz + c.city} country={c} isDark={isDark}/>
-            ))}
-          </div>
-
-          <p className="text-xs mt-8" style={{ color:labelC }}>
-            Times update live and follow each location's daylight saving automatically. Offsets shown are relative to Manila.
-          </p>
+        <div className="pt-16 mb-8">
+          <p className="wc-serif italic text-lg mb-2" style={{ color: accentC }}>Around the world</p>
+          <h2 className="wc-serif wc-h text-[34px] sm:text-[40px] font-medium leading-[1.1]" style={{ color: inkC }}>
+            Local times <em>abroad</em>
+          </h2>
         </div>
-      </div>
+
+        <div className="wc-tabs flex gap-6 sm:gap-7 overflow-x-auto" role="tablist" style={{ borderBottom:`1px solid ${ruleC}` }}>
+          {REGIONS.map(r => (
+            <button key={r} role="tab" aria-selected={region === r} onClick={() => setRegion(r)}
+              className={`wc-tab ${region === r ? "is-on" : ""}`}>
+              {r}
+            </button>
+          ))}
+        </div>
+
+        {/* Column labels (desktop) */}
+        <div className={`hidden md:grid ${ROW_COLS} gap-x-6 pt-6 pb-3 text-[12px]`} style={{ color: mutedC }}>
+          <span>City</span>
+          <span>Local time</span>
+          <span className="relative h-4">
+            {SCALE.map(([t, at], i) => (
+              <span key={i} className="absolute top-0 whitespace-nowrap"
+                style={{ left:`${at}%`, transform: at === 0 ? "none" : at === 100 ? "translateX(-100%)" : "translateX(-50%)" }}>
+                {t}
+              </span>
+            ))}
+          </span>
+          <span className="text-right">From Manila</span>
+        </div>
+
+        <ul key={region} className="m-0 p-0 list-none" style={{ borderBottom:`1px solid ${ruleC}` }}>
+          {others.map((c, i) => {
+            const p = timeParts(c.tz, now)
+            const t = to12h(p.h, p.m)
+            const diff = getOffset(c.tz, now)
+            const phase = PHASE[phaseOf(p.h)]
+            const Icon = phase.Icon
+            const dayNote = p.dateKey === ph.dateKey ? "" : (diff && diff.ahead ? ", tomorrow" : ", yesterday")
+            const offsetText = diff ? `${diff.label} ${diff.ahead ? "ahead" : "behind"}` : "Same time"
+            return (
+              <li key={c.tz + c.city} className={`wc-row grid ${ROW_COLS} items-center gap-x-6 gap-y-3 py-5`}
+                style={{ borderTop:`1px solid ${ruleC}`, animationDelay:`${Math.min(i, 10) * 0.04}s` }}>
+                <div className="flex items-center gap-3 min-w-0">
+                  <Flag code={c.code}/>
+                  <div className="min-w-0">
+                    <p className="wc-city wc-serif text-[19px] leading-tight truncate">{c.city}</p>
+                    <p className="text-[13px] truncate mt-0.5" style={{ color: mutedC }}>
+                      {c.name}<span className="md:hidden">{` · ${offsetText}`}</span>
+                    </p>
+                  </div>
+                </div>
+
+                <div className="text-right md:text-left">
+                  <p className="leading-none whitespace-nowrap" style={{ color: inkC }}>
+                    <span className="text-[22px] font-semibold tabular-nums">{t.hm}</span>
+                    <span className="text-[12.5px] font-semibold ml-1" style={{ color: mutedC }}>{t.ap}</span>
+                  </p>
+                  <p className="text-[12.5px] mt-1.5 inline-flex items-center gap-1.5" style={{ color: mutedC }}>
+                    <Icon/>{phase.label}{dayNote}
+                  </p>
+                </div>
+
+                <div className="col-span-2 md:col-span-1">
+                  <DayStrip h={p.h} m={p.m}/>
+                </div>
+
+                <p className="hidden md:block text-right text-[14px] m-0" style={{ color: bodyC }}>{offsetText}</p>
+              </li>
+            )
+          })}
+        </ul>
+
+        <p className="text-[13px] mt-6" style={{ color: mutedC }}>
+          Times update live and follow each location's daylight saving automatically. Offsets are relative to Manila.
+        </p>
+      </section>
 
       <Footer onNavigate={onNavigate}/>
     </div>

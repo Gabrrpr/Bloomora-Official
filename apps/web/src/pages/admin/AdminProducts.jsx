@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback, useRef, Fragment } from "react"
 import { createPortal } from "react-dom"
 import { useTheme } from "../../context/ThemeContext"
 import { api } from "../../services/api.js"
-import { DG, G, ADMIN_PAGE_SIZE, StatusBadge, TH, TD, ActionBtns, EmptyRow, TableWrap, ExportBtn } from "./_adminShared"
+import { DG, G, ADMIN_PAGE_SIZE, StatusBadge, TH, TD, ActionBtns, EmptyRow, TableWrap, ExportBtn, ExportCsvButton, PrintButton } from "./_adminShared"
 import FallbackImage from "../../components/FallbackImage.jsx"
 import estingsWordmark from "../../assets/Estings.svg"
 
@@ -323,30 +323,11 @@ function ExportProductsBtn({ data=[], d }) {
     const blob=new Blob([csv],{type:"text/csv"}),url=URL.createObjectURL(blob),a=document.createElement("a")
     a.href=url; a.download=`products_report_${new Date().toISOString().slice(0,10)}.csv`; a.click(); URL.revokeObjectURL(url)
   }
-  return (
-    <button onClick={handleExport}
-      className="flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold border rounded-md transition-all active:scale-95"
-      style={{ borderColor:d.inputBdr, color:d.subC, backgroundColor:d.inputBg }}>
-      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-      Export CSV
-    </button>
-  )
+  return <ExportCsvButton onClick={handleExport} />
 }
 
-function PrintProductsBtn({ d, isDark }) {
-  return (
-    <button onClick={() => window.print()}
-      className="flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold border rounded-md transition-all active:scale-95"
-      style={{ borderColor: d.inputBdr, color: d.subC, backgroundColor: d.inputBg }}
-      onMouseEnter={e => e.currentTarget.style.backgroundColor = isDark ? "#2d3f55" : "#f9fafb"}
-      onMouseLeave={e => e.currentTarget.style.backgroundColor = d.inputBg}>
-      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-          d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
-      </svg>
-      Print
-    </button>
-  )
+function PrintProductsBtn() {
+  return <PrintButton onClick={() => window.print()} />
 }
 
 // ── Pagination ────────────────────────────────────────────────────────────────

@@ -13,7 +13,7 @@ import secrets
 
 # 🚀 INJECTED SECURE DEPENDENCIES
 from app.core.dependencies import get_db, get_current_user, require_staff
-from app.models import User, RoleEnum, Order, OrderItem, StockReservation, OrderStatusEnum, Arrangement, Transaction, PaymentMethodEnum, PaymentStatusEnum, Product, ProductStatusEnum, Inventory, ProductRecipe, ShippingMethod, Delivery, Campaign
+from app.models import Notification, User, RoleEnum, Order, OrderItem, StockReservation, OrderStatusEnum, Arrangement, Transaction, PaymentMethodEnum, PaymentStatusEnum, Product, ProductStatusEnum, Inventory, ProductRecipe, ShippingMethod, Delivery, Campaign
 from app.services.delivery_tracking import EXTERNAL_PROVIDERS, active_external_shipment, apply_external_status, get_or_create_external_shipment, serialize_external_shipment
 from app.utils.lalamove import book_lalamove_delivery
 
@@ -40,6 +40,31 @@ try:
 except Exception:
     MANILA_TZ = timezone.utc
 
+
+
+def _notify_admins_new_order(db: Session, order: Order, customer: User | None) -> None:
+    """Drop a 'New order' alert into the admin notification bell. Never blocks checkout."""
+    try:
+        name = " ".join(part for part in [
+            getattr(customer, "first_name", None) or "",
+            getattr(customer, "last_name", None) or "",
+        ] if part).strip() or "A customer"
+        total = Decimal(str(order.total_amount or 0)).quantize(Decimal("0.01"))
+        branch = order.branch_name or "Manila"
+        method = (order.fulfillment_method or "").replace("_", " ").strip()
+        detail = f" for {method}" if method else ""
+        db.add(Notification(
+            type="order",
+            title="New order received",
+            message=f"{name} placed ORD-{order.id.hex[:8].upper()}{detail} at the {branch} branch. Total: PHP {total:,.2f}.",
+            order_id=order.id,
+            is_global=True,
+            target_role=RoleEnum.admin,
+        ))
+        db.commit()
+    except Exception as exc:  # a failed alert must never undo the customer's order
+        print(f"Admin new-order notification failed: {type(exc).__name__}: {exc}")
+        db.rollback()
 
 
 def _created_order_response(order: Order) -> dict:
@@ -1409,8 +1434,8 @@ async def create_order(
             status_code=400,
             detail=f"{shipping_method.courier_name} is not available for {raw_branch} addresses.",
         )
-    if not shipping_method and fulfillment_method == "delivery" and raw_branch == "Manila":
-        raise HTTPException(status_code=400, detail="Standard delivery is not available for Manila. Please select Lalamove or Pickup.")
+    # Esting's own delivery serves both Metro Manila and Pampanga addresses; the
+    # outside couriers are no longer offered at checkout.
     if not shipping_method and fulfillment_method == "lalamove" and raw_branch != "Manila":
         raise HTTPException(status_code=400, detail="Lalamove delivery is available only for Manila addresses.")
     delivery_lat = _coordinate(payload.get("delivery_lat"))
@@ -1517,18 +1542,8 @@ async def create_order(
             discount_amount += voucher_discount
             normalized_voucher = promo.code
 
-        pos_discount_type = str(payload.get("pos_discount_type") or payload.get("discount_type") or "none").strip().lower()
-        pos_discount_id = str(payload.get("pos_discount_id") or payload.get("discount_id_number") or "").strip()
-        if pos_discount_type in {"senior", "pwd"}:
-            if not pos_discount_id:
-                raise HTTPException(status_code=400, detail="Senior/PWD ID number is required to apply the discount.")
-            discount_amount += (total_amount * Decimal("0.20")).quantize(Decimal("0.01"))
-
+        # Walk-in POS no longer applies Senior/PWD discounts (removed at the shop's request).
         special_note = payload.get("special_note")
-        if pos_discount_type in {"senior", "pwd"}:
-            discount_label = "Senior Citizen" if pos_discount_type == "senior" else "PWD"
-            discount_note = f"{discount_label} discount applied. ID No: {pos_discount_id}"
-            special_note = f"{special_note}\n{discount_note}" if special_note else discount_note
 
         order = Order(
             id=uuid.uuid4(),
@@ -1657,6 +1672,10 @@ async def create_order(
             transaction.reference_number = reference_number
 
         db.commit()
+
+        if not payload.get("customer_name"):
+            # Customer checkout (walk-in POS orders are entered by staff, so no alert needed).
+            _notify_admins_new_order(db, order, current_user)
 
         should_book_lalamove = (
             fulfillment_method == "lalamove"
@@ -2146,3 +2165,277 @@ def force_order_status(
     if status == "completed":
         _notify_order(db, order, "completed")
     return {"status": "success", "new_status": order.status}
+
+
+# ── Admin helpers: store settings, deliveries today, branch email ─────────────
+import html as _html
+import json as _json
+import re as _re
+
+# Temporary recipient until the San Fernando (Pampanga) branch shares its own inbox.
+# Admins can change it any time from Orders > order details > "Email to San Fernando".
+DEFAULT_SAN_FERNANDO_EMAIL = "paulinemapoyph@gmail.com"
+_EMAIL_RE = _re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _get_store_setting(db: Session, key: str, default=None):
+    try:
+        row = db.execute(
+            text("SELECT setting_value FROM store_settings WHERE setting_key = :k"), {"k": key}
+        ).fetchone()
+    except Exception:
+        db.rollback()
+        return default
+    if not row or row[0] is None:
+        return default
+    return row[0]
+
+
+def _save_store_setting(db: Session, key: str, value) -> None:
+    db.execute(
+        text("""
+            INSERT INTO store_settings (setting_key, setting_value, updated_at)
+            VALUES (:k, CAST(:v AS JSONB), now())
+            ON CONFLICT (setting_key) DO UPDATE
+            SET setting_value = EXCLUDED.setting_value, updated_at = now()
+        """),
+        {"k": key, "v": _json.dumps(value)},
+    )
+    db.commit()
+
+
+def _san_fernando_email(db: Session) -> str:
+    saved = _get_store_setting(db, "san_fernando_branch_email")
+    if isinstance(saved, str) and _EMAIL_RE.match(saved.strip()):
+        return saved.strip()
+    env_value = (os.getenv("SAN_FERNANDO_BRANCH_EMAIL") or "").strip()
+    return env_value if _EMAIL_RE.match(env_value) else DEFAULT_SAN_FERNANDO_EMAIL
+
+
+@router.get("/admin/deliveries-today")
+def deliveries_today(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    """Delivery orders scheduled for today (Manila time) that still need to go out.
+    The first call of the day also drops one reminder into the admin notification bell."""
+    now_local = datetime.now(MANILA_TZ)
+    start_local = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
+    start_utc = start_local.astimezone(timezone.utc)
+    end_utc = (start_local + timedelta(days=1)).astimezone(timezone.utc)
+
+    rows = db.execute(
+        text("""
+            SELECT o.id, o.scheduled_at, o.time_slot, o.branch_name, o.delivery_address,
+                   CAST(o.status AS TEXT) AS status, o.fulfillment_method,
+                   o.recipient_first_name, o.recipient_last_name,
+                   NULLIF(TRIM(CONCAT(COALESCE(u.first_name, ''), ' ', COALESCE(u.last_name, ''))), '') AS customer_name,
+                   CAST(t.status AS TEXT) AS payment_status
+            FROM orders o
+            LEFT JOIN users u ON u.id = o.user_id
+            LEFT JOIN transactions t ON t.order_id = o.id
+            WHERE o.scheduled_at >= :start AND o.scheduled_at < :end
+              AND COALESCE(o.fulfillment_method, 'delivery') IN ('delivery', 'lalamove')
+              AND CAST(o.status AS TEXT) NOT IN ('cancelled', 'delivered', 'completed', 'payment_failed')
+              AND LOWER(COALESCE(o.delivery_notes, '')) NOT LIKE '%pos transaction%'
+            ORDER BY o.scheduled_at ASC, o.created_at ASC
+        """),
+        {"start": start_utc, "end": end_utc},
+    ).fetchall()
+
+    orders = []
+    for r in rows:
+        recipient = " ".join(p for p in [r.recipient_first_name or "", r.recipient_last_name or ""] if p).strip()
+        orders.append({
+            "id": str(r.id),
+            "order_number": f"ORD-{r.id.hex[:8].upper()}",
+            "customer_name": r.customer_name or "Customer",
+            "recipient_name": recipient or None,
+            "time_slot": r.time_slot,
+            "branch": r.branch_name or "Manila",
+            "delivery_address": r.delivery_address,
+            "status": r.status,
+            "payment_status": r.payment_status or "pending",
+            "fulfillment_method": r.fulfillment_method or "delivery",
+        })
+
+    if orders:
+        try:
+            already = db.execute(
+                text("""
+                    SELECT 1 FROM notifications
+                    WHERE type = 'delivery_reminder' AND is_global = true AND created_at >= :start
+                    LIMIT 1
+                """),
+                {"start": start_utc},
+            ).fetchone()
+            if not already:
+                count = len(orders)
+                db.add(Notification(
+                    type="delivery_reminder",
+                    title="Deliveries today",
+                    message=(
+                        f"You have {count} {'delivery' if count == 1 else 'deliveries'} scheduled for today, "
+                        f"{now_local.strftime('%B')} {now_local.day}. Check the Delivery page so nothing is missed."
+                    ),
+                    is_global=True,
+                    target_role=RoleEnum.admin,
+                ))
+                db.commit()
+        except Exception as exc:
+            print(f"Delivery reminder notification failed: {type(exc).__name__}: {exc}")
+            db.rollback()
+
+    return {
+        "date": start_local.date().isoformat(),
+        "count": len(orders),
+        "orders": orders,
+    }
+
+
+@router.get("/admin/settings/branch-email")
+def get_branch_email_setting(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    return {"email": _san_fernando_email(db)}
+
+
+@router.put("/admin/settings/branch-email")
+def save_branch_email_setting(
+    payload: dict = Body(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    email = str(payload.get("email") or "").strip()
+    if not _EMAIL_RE.match(email):
+        raise HTTPException(status_code=400, detail="Enter a valid email address.")
+    _save_store_setting(db, "san_fernando_branch_email", email)
+    return {"status": "success", "email": email}
+
+
+def _peso(value) -> str:
+    try:
+        return f"PHP {float(value or 0):,.2f}"
+    except (TypeError, ValueError):
+        return "PHP 0.00"
+
+
+def _order_slip_html(data: dict) -> str:
+    e = lambda v: _html.escape(str(v)) if v not in (None, "") else "&nbsp;"
+    scheduled = data.get("scheduled_at")
+    try:
+        scheduled_text = datetime.fromisoformat(str(scheduled).replace("Z", "+00:00")).astimezone(MANILA_TZ).strftime("%B %d, %Y") if scheduled else "Not set"
+    except ValueError:
+        scheduled_text = str(scheduled)
+    recipient = " ".join(p for p in [data.get("recipient_first_name") or "", data.get("recipient_last_name") or ""] if p).strip()
+    method = str(data.get("fulfillment_method") or "delivery").replace("_", " ").title()
+
+    item_rows = "".join(
+        f"""<tr>
+              <td style="padding:10px 0;border-bottom:1px solid #eee;">{e(item.get('product_name') or 'Item')}
+                {f'<div style="color:#6b7280;font-size:12px;margin-top:3px;">Card: {e(item.get("card_message"))}</div>' if item.get('card_enabled') and item.get('card_message') else ''}
+              </td>
+              <td style="padding:10px 0;border-bottom:1px solid #eee;text-align:center;">{e(item.get('quantity') or 1)}</td>
+              <td style="padding:10px 0;border-bottom:1px solid #eee;text-align:right;">{_peso(item.get('line_total'))}</td>
+            </tr>"""
+        for item in (data.get("items") or [])
+    ) or f"""<tr><td style="padding:10px 0;border-bottom:1px solid #eee;">{e(data.get('product_name') or 'Order items')}</td>
+              <td style="padding:10px 0;border-bottom:1px solid #eee;text-align:center;">{e(data.get('quantity') or 1)}</td>
+              <td style="padding:10px 0;border-bottom:1px solid #eee;text-align:right;">{_peso(data.get('total_amount'))}</td></tr>"""
+
+    def row(label, value):
+        return f"""<tr><td style="padding:5px 0;color:#6b7280;width:150px;vertical-align:top;">{label}</td>
+                   <td style="padding:5px 0;color:#111827;">{e(value)}</td></tr>"""
+
+    discount = float(data.get("discount_amount") or 0)
+    return f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+<body style="margin:0;padding:24px;background:#f5f5f4;font-family:Arial,Helvetica,sans-serif;color:#111827;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+    <tr><td align="center">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"
+             style="max-width:640px;background:#ffffff;border:1px solid #e5e7eb;border-radius:6px;">
+        <tr><td style="padding:28px 32px 18px;border-bottom:2px solid #0C573E;">
+          <div style="font-size:20px;font-weight:bold;color:#0C573E;">Esting's Flowers</div>
+          <div style="font-size:13px;color:#6b7280;margin-top:4px;">Order slip for the San Fernando branch</div>
+          <div style="font-size:24px;font-weight:bold;margin-top:16px;">{e(data.get('order_number'))}</div>
+          <div style="font-size:13px;color:#15803d;margin-top:4px;">Paid and delivered</div>
+        </td></tr>
+        <tr><td style="padding:20px 32px 8px;">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="font-size:14px;">
+            {row("Customer", data.get("customer_name"))}
+            {row("Phone", data.get("customer_phone"))}
+            {row("Email", data.get("customer_email"))}
+            {row("Recipient", recipient or "Same as customer")}
+            {row("Recipient phone", data.get("recipient_phone"))}
+            {row("Fulfillment", method)}
+            {row("Delivery date", scheduled_text)}
+            {row("Time slot", data.get("time_slot"))}
+            {row("Address", data.get("delivery_address"))}
+            {row("Branch", data.get("branch"))}
+            {row("Payment", f"{str(data.get('payment_method') or '').upper()} ({data.get('payment_status')})")}
+            {row("Notes", data.get("special_note") or data.get("delivery_notes"))}
+          </table>
+        </td></tr>
+        <tr><td style="padding:12px 32px 4px;">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="font-size:14px;">
+            <tr>
+              <th align="left" style="padding:8px 0;border-bottom:1px solid #111827;font-size:12px;text-transform:uppercase;letter-spacing:.05em;">Item</th>
+              <th style="padding:8px 0;border-bottom:1px solid #111827;font-size:12px;text-transform:uppercase;letter-spacing:.05em;width:60px;">Qty</th>
+              <th align="right" style="padding:8px 0;border-bottom:1px solid #111827;font-size:12px;text-transform:uppercase;letter-spacing:.05em;width:120px;">Amount</th>
+            </tr>
+            {item_rows}
+          </table>
+        </td></tr>
+        <tr><td style="padding:8px 32px 28px;">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="font-size:14px;">
+            <tr><td style="padding:4px 0;color:#6b7280;">Subtotal</td><td align="right">{_peso(data.get('subtotal_amount'))}</td></tr>
+            <tr><td style="padding:4px 0;color:#6b7280;">Delivery fee</td><td align="right">{_peso(data.get('delivery_fee'))}</td></tr>
+            {f'<tr><td style="padding:4px 0;color:#6b7280;">Discount</td><td align="right">- {_peso(discount)}</td></tr>' if discount > 0 else ''}
+            <tr><td style="padding:10px 0 0;font-weight:bold;border-top:1px solid #e5e7eb;">Total</td>
+                <td align="right" style="padding:10px 0 0;font-weight:bold;border-top:1px solid #e5e7eb;">{_peso(data.get('total_amount'))}</td></tr>
+          </table>
+        </td></tr>
+      </table>
+      <div style="font-size:12px;color:#9ca3af;margin-top:12px;">Sent from the Esting's Flowers admin dashboard. You can print this email for your records.</div>
+    </td></tr>
+  </table>
+</body></html>"""
+
+
+@router.post("/admin/{order_id}/email-branch")
+def email_order_to_branch(
+    order_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    try:
+        order_uuid = uuid.UUID(order_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid order ID")
+
+    order = db.query(Order).filter(Order.id == order_uuid).first()
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+
+    data = serialize_order(order)
+    payment_status = str(data.get("payment_status") or "").lower()
+    status = str(data.get("status") or "").lower()
+    if payment_status != "paid" or status not in {"delivered", "completed"}:
+        raise HTTPException(
+            status_code=400,
+            detail="Only paid orders that have been delivered can be sent to San Fernando.",
+        )
+
+    from app.services.email_service import _send_email_via_hostinger
+
+    recipient = _san_fernando_email(db)
+    ok, error = _send_email_via_hostinger(
+        recipient,
+        f"Order slip {data.get('order_number')} (paid, delivered)",
+        _order_slip_html(data),
+    )
+    if not ok:
+        raise HTTPException(status_code=502, detail=error or "The email could not be sent. Check the email settings.")
+    return {"status": "success", "sent_to": recipient, "order_number": data.get("order_number")}

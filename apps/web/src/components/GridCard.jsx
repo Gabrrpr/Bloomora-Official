@@ -1,5 +1,8 @@
 import { useState, useEffect } from "react";
-import FallbackImage from "./FallbackImage.jsx";
+import SkeletonImage from "./SkeletonImage.jsx";
+
+// Same fallback FallbackImage used, swapped in once if a product photo fails.
+const PRODUCT_FALLBACK = "../assets/default-img/ImageNotFound.webp";
 import { useCurrency } from "../context/CuurencyContext.jsx";
 import { useTheme } from "../context/ThemeContext.jsx";
 
@@ -61,7 +64,8 @@ function WishlistBtn({ id, wishlist, toggleWishlist, small, isDark }) {
   );
 }
 
-export default function GridCard({ product, wishlist, toggleWishlist, onPreview }) {
+export default function GridCard({ product, wishlist, toggleWishlist, onPreview, tone = "default" }) {
+  const isSale = tone === "sale";
   const { formatPrice } = useCurrency() || {};
   const { isDark } = useTheme();
   const currentPrice = Number(product.price) || 0;
@@ -81,7 +85,9 @@ export default function GridCard({ product, wishlist, toggleWishlist, onPreview 
   const imgBg   = isDark ? "#162032" : "#f9fafb";
   const nameC   = isDark ? "#e5e7eb" : "#1f2937";
   const mutedC  = isDark ? "#94a3b8" : "#9ca3af";
-  const priceC  = isDark ? "#4ade80" : G;
+  const priceC  = isSale ? (isDark ? "#fb923c" : "#C2410C") : (isDark ? "#4ade80" : G);
+  const stockLeft = hasStockValue ? Number(product.stock) : null;
+  const showLeft = isSale && !isOutOfStock && stockLeft !== null && stockLeft > 0 && stockLeft <= 10;
   const overlayBg = isDark ? "rgba(15,23,42,0.45)" : "rgba(255,255,255,0.3)";
 
   return (
@@ -101,9 +107,12 @@ export default function GridCard({ product, wishlist, toggleWishlist, onPreview 
       )}
 
       <div className="relative overflow-hidden flex-shrink-0" style={{ aspectRatio: "1/1", backgroundColor: imgBg }}>
-        <FallbackImage
-          src={product.image || product.image_url}
+        <SkeletonImage
+          src={product.image || product.image_url || PRODUCT_FALLBACK}
+          fallbackSrc={PRODUCT_FALLBACK}
           alt={product.name}
+          loading="lazy"
+          decoding="async"
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
         />
 
@@ -114,7 +123,7 @@ export default function GridCard({ product, wishlist, toggleWishlist, onPreview 
         )}
 
         {isDiscounted && !isOutOfStock && (
-          <div className="absolute top-2 right-2 text-white text-[10px] font-bold px-1.5 py-0.5" style={{ backgroundColor: DG, borderRadius: "4px" }}>
+          <div className="absolute top-2 right-2 text-white text-[10px] font-bold px-1.5 py-0.5" style={{ backgroundColor: isSale ? "#EA580C" : DG, borderRadius: "4px" }}>
             -{discount(oldPrice, currentPrice)}%
           </div>
         )}
@@ -142,12 +151,23 @@ export default function GridCard({ product, wishlist, toggleWishlist, onPreview 
           <span className="text-xs" style={{ color: mutedC }}>{product.rating || 5} ({product.reviews || 0})</span>
         </div>
 
+        {showLeft && (
+          <div className="mb-3 -mt-1">
+            <div className="h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: isDark ? "rgba(251,146,60,0.18)" : "#FFE4D1" }}>
+              <div className="h-full rounded-full" style={{ width: `${Math.max(10, stockLeft * 10)}%`, backgroundColor: "#EA580C" }} />
+            </div>
+            <p className="text-[11px] font-semibold mt-1" style={{ color: isDark ? "#fdba74" : "#C2410C" }}>
+              Only {stockLeft} left
+            </p>
+          </div>
+        )}
+
         {/* 🚀 THE ANCHOR FIX: 'mt-auto' forces this button to dock at the absolute bottom of the card */}
         <button
           disabled={isOutOfStock}
           onClick={(e) => { e.stopPropagation(); onPreview(product); }}
           className="w-full text-sm font-semibold py-2 text-white transition-all flex items-center justify-center gap-1.5 mt-auto"
-          style={{ backgroundColor: isOutOfStock ? "#9ca3af" : G, borderRadius: "6px", border: "none", cursor: isOutOfStock ? "not-allowed" : "pointer" }}
+          style={{ backgroundColor: isOutOfStock ? "#9ca3af" : (isSale ? "#EA580C" : G), borderRadius: "6px", border: "none", cursor: isOutOfStock ? "not-allowed" : "pointer" }}
         >
           View Details
         </button>

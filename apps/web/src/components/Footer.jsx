@@ -1,11 +1,6 @@
 import { useEffect } from "react"
 import estingsLogo     from "../assets/EstingsLogo.svg"
 import estingsText     from "../assets/Estings.svg"
-import gcashImg        from "../assets/footer/GCash.webp"
-import bdoImg          from "../assets/footer/BDO.webp"
-import bpiImg          from "../assets/footer/BPI.webp"
-import metrobankImg    from "../assets/footer/Metrobank.webp"
-import lalamoveImg     from "../assets/footer/Lalamove.webp"
 
 const QUICK_LINKS = [
   { label: "Home",       page: "home" },
@@ -25,15 +20,9 @@ const LEGAL_LINKS = [
   { label: "Ordering & Fulfillment",  page: "ordering-fulfillment" },
 ]
 const SOCIAL_LINKS = [
-  { name: "Facebook",  href: "https://www.facebook.com/profile.php?id=100063877087893", icon: <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24"><path d="M18 2h-3a5 5 0 00-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 011-1h3z"/></svg> },
+  { name: "Facebook",  href: "https://www.facebook.com/estingsflowershop", icon: <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24"><path d="M18 2h-3a5 5 0 00-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 011-1h3z"/></svg> },
   { name: "Instagram", href: "https://www.instagram.com/estingsflowershop/",            icon: <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg> },
   { name: "Gmail",     href: "mailto:estingsflowerintl@gmail.com", icon: <svg width="16" height="16" fill="currentColor" viewBox="0 0 512 512"><path d="M488 261.8C488 403.3 391.1 504 248 504 110.8 504 0 393.2 0 256S110.8 8 248 8c66.8 0 123 24.5 166.3 64.9l-67.5 64.9C258.5 52.6 94.3 116.6 94.3 256c0 86.5 69.1 156.6 153.7 156.6 98.2 0 135-70.4 140.8-106.9H248v-85.3h236.1c2.3 12.7 3.9 24.9 3.9 41.4z"/></svg> },
-]
-const PAYMENT_METHODS = [
-  { name: "GCash",         img: gcashImg },
-  { name: "BDO",           img: bdoImg },
-  { name: "BPI",           img: bpiImg },
-  { name: "Metrobank",     img: metrobankImg },
 ]
 
 const C = {
@@ -63,11 +52,6 @@ const FOOTER_CSS = `
     background: rgba(125,170,145,0.18) !important;
     border-color: #7daa91 !important; color: white !important;
   }
-  .ft-logo-img {
-    border-radius: 4px; opacity: 0.82;
-    transition: opacity 0.15s, transform 0.15s;
-  }
-  .ft-logo-img:hover { opacity: 1 !important; transform: scale(1.06); }
   .ft-legal-link {
     background: none; border: none; cursor: pointer; padding: 0;
     font-size: 12px; color: rgba(255,255,255,0.45);
@@ -394,7 +378,7 @@ export default function Footer({ onNavigate }) {
           </div>
 
           {/* ROW 2 */}
-          <div style={{ display:"grid", gridTemplateColumns:"160px 140px 1fr 1fr auto", gap:"40px",
+          <div style={{ display:"grid", gridTemplateColumns:"160px 140px 1fr 1fr", gap:"40px",
             alignItems:"start", paddingBottom:"44px" }} className="ft-main-row">
             <div>
               <ColLabel>Quick Links</ColLabel>
@@ -430,23 +414,6 @@ export default function Footer({ onNavigate }) {
               <ColLabel>Pampanga Branch</ColLabel>
               <InfoRow icon={<PinIcon />}>McArthur Hi-way, Dolores, San Fernando</InfoRow>
               <InfoRow icon={<ClockIcon />}>Mon – Sat · 7:30 AM – 5:00 PM</InfoRow>
-              <InfoRow icon={<PhoneIcon />}>+63 045 961 5378</InfoRow>
-            </div>
-            <div style={{ display:"flex", flexDirection:"column", gap:"22px" }}>
-              <div>
-                <ColLabel>We Accept</ColLabel>
-                <div style={{ display:"flex", alignItems:"center", gap:"8px", flexWrap:"wrap", maxWidth:"160px" }}>
-                  {PAYMENT_METHODS.map(({ name, img }) => (
-                    <img key={name} src={img} alt={name} title={name} className="ft-logo-img"
-                      style={{ height:"22px", width:"auto", maxWidth:"54px", objectFit:"contain" }} />
-                  ))}
-                </div>
-              </div>
-              <div>
-                <ColLabel>Shipped Via</ColLabel>
-                <img src={lalamoveImg} alt="Lalamove" className="ft-logo-img"
-                  style={{ height:"24px", width:"auto", maxWidth:"90px", objectFit:"contain", display:"block" }} />
-              </div>
             </div>
           </div>
 

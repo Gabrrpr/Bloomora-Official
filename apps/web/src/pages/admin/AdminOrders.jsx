@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef, Fragment } from "react"
 import { useTheme } from "../../context/ThemeContext"
 import { api } from "../../services/api.js"
-import { DG, G, ADMIN_PAGE_SIZE, StatusBadge } from "./_adminShared"
+import { DG, G, ADMIN_PAGE_SIZE, StatusBadge, ExportCsvButton, PrintButton } from "./_adminShared"
 import { Pagination } from "./_adminShared"
 import estingsWordmark from "../../assets/Estings.svg"
 // 🚀 NEW: Import Fallback Image
@@ -86,35 +86,108 @@ function SelectFilter({ value, onChange, options, minWidth = "130px", isDark }) 
   )
 }
 
-function ExportCSVBtn({ onClick, isDark }) {
-  return (
-    <button
-      onClick={onClick}
-      className="no-print flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold border rounded-md transition-all active:scale-95"
-      style={{ borderColor: isDark ? "#374151" : "#dde3ec", color: isDark ? "#94a3b8" : "#374151", backgroundColor: isDark ? "#1e293b" : "white" }}
-      onMouseEnter={e => e.currentTarget.style.backgroundColor = isDark ? "#2d3f55" : "#f9fafb"}
-      onMouseLeave={e => e.currentTarget.style.backgroundColor = isDark ? "#1e293b" : "white"}>
-      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-      </svg>
-      Export CSV
-    </button>
-  )
+// Paid + delivered orders can be emailed to the San Fernando branch as a printable slip.
+function canEmailToBranch(order) {
+  if (!order) return false
+  const paid = String(order.payment_status || "").toLowerCase() === "paid"
+  const status = String(order.status || "").toLowerCase()
+  return paid && (status === "delivered" || status === "completed")
 }
 
-function PrintBtn({ onClick, isDark }) {
+function BranchEmailPanel({ order, isDark }) {
+  const [email, setEmail] = useState("")
+  const [draft, setDraft] = useState("")
+  const [editing, setEditing] = useState(false)
+  const [state, setState] = useState("idle") // idle | sending | sent | error
+  const [note, setNote] = useState("")
+
+  useEffect(() => {
+    let alive = true
+    api.getBranchEmail?.()
+      .then(res => { if (alive && res?.email) setEmail(res.email) })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [])
+
+  useEffect(() => { setState("idle"); setNote("") }, [order?.id])
+
+  const muted = isDark ? "#94a3b8" : "#64748b"
+  const strong = isDark ? "#f1f5f9" : "#0f172a"
+  const border = isDark ? "#334155" : "#e2e8f0"
+
+  const saveEmail = async () => {
+    const next = draft.trim()
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(next)) { setNote("Enter a valid email address."); return }
+    try {
+      const res = await api.setBranchEmail(next)
+      setEmail(res?.email || next)
+      setEditing(false)
+      setNote("")
+    } catch (err) {
+      setNote(err?.message || "Couldn't save the email.")
+    }
+  }
+
+  const send = async () => {
+    if (state === "sending") return
+    setState("sending")
+    setNote("")
+    try {
+      const res = await api.emailOrderToBranch(order.id)
+      setState("sent")
+      setNote(`Sent to ${res?.sent_to || email}.`)
+    } catch (err) {
+      setState("error")
+      setNote(err?.message || "The email could not be sent.")
+    }
+  }
+
   return (
-    <button onClick={onClick}
-      className="no-print flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold border rounded-md transition-all active:scale-95"
-      style={{ borderColor: isDark ? "#374151" : "#dde3ec", color: isDark ? "#94a3b8" : "#374151", backgroundColor: isDark ? "#1e293b" : "white" }}
-      onMouseEnter={e => e.currentTarget.style.backgroundColor = isDark ? "#2d3f55" : "#f9fafb"}
-      onMouseLeave={e => e.currentTarget.style.backgroundColor = isDark ? "#1e293b" : "white"}>
-      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-          d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
-      </svg>
-      Print
-    </button>
+    <div className="rounded-lg border px-3.5 py-3" style={{ borderColor: border, backgroundColor: isDark ? "#0f172a" : "#ffffff" }}>
+      <div className="flex items-center gap-3">
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-semibold" style={{ color: strong }}>Send slip to San Fernando</p>
+          {editing ? (
+            <div className="flex items-center gap-2 mt-1.5">
+              <input
+                type="email"
+                value={draft}
+                onChange={e => setDraft(e.target.value)}
+                onKeyDown={e => { if (e.key === "Enter") saveEmail(); if (e.key === "Escape") setEditing(false) }}
+                placeholder="branch@email.com"
+                autoFocus
+                className="flex-1 min-w-0 px-2.5 py-1.5 text-xs border rounded-md outline-none"
+                style={{ borderColor: border, backgroundColor: isDark ? "#1e293b" : "white", color: strong }}
+              />
+              <button type="button" onClick={saveEmail} className="text-xs font-semibold" style={{ color: isDark ? "#4ade80" : DG }}>Save</button>
+              <button type="button" onClick={() => { setEditing(false); setNote("") }} className="text-xs" style={{ color: muted }}>Cancel</button>
+            </div>
+          ) : (
+            <p className="text-xs mt-0.5 truncate" style={{ color: muted }}>
+              {email || "Loading address..."}
+              {" "}
+              <button type="button" onClick={() => { setDraft(email); setEditing(true) }} className="underline underline-offset-2" style={{ color: muted }}>
+                Change
+              </button>
+            </p>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={send}
+          disabled={state === "sending" || state === "sent" || editing}
+          className="flex-shrink-0 px-3.5 py-2 text-xs font-semibold rounded-md text-white transition-opacity disabled:opacity-60"
+          style={{ backgroundColor: state === "sent" ? G : DG }}
+        >
+          {state === "sending" ? "Sending..." : state === "sent" ? "Sent" : "Email slip"}
+        </button>
+      </div>
+      {note && (
+        <p className="text-[11px] mt-2" style={{ color: state === "sent" ? (isDark ? "#4ade80" : G) : "#dc2626" }}>
+          {note}
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -171,8 +244,6 @@ export default function AdminOrders() {
   const [posLoading, setPosLoading] = useState(false)
   const [posSearch, setPosSearch] = useState("")
   const [posCatalogMode, setPosCatalogMode] = useState("products")
-  const [posDiscountType, setPosDiscountType] = useState("none")
-  const [posDiscountId, setPosDiscountId] = useState("")
   
   // 🚀 NEW: POS Resizer State
   const [posWidth, setPosWidth] = useState(1152); // Default max-w-6xl size
@@ -506,8 +577,7 @@ export default function AdminOrders() {
   const posSubtotal = useMemo(() => (
     posCart.reduce((sum, i) => sum + (Number(i.price || 0) * Number(i.qty || 0)), 0)
   ), [posCart])
-  const posDiscountAmount = posDiscountType === "none" ? 0 : Math.round(posSubtotal * 0.20 * 100) / 100
-  const posTotalDue = Math.max(0, posSubtotal - posDiscountAmount)
+  const posTotalDue = posSubtotal
 
   const handleAddToCart = (prod) => {
     const currentStock = Number(getBuildableStock(prod) || 0)
@@ -558,7 +628,6 @@ export default function AdminOrders() {
     if (!customerName.trim()) return showPosToast("warning", "Customer name is required.");
     if (fulfillmentMethod === "delivery" && !deliveryAddress.trim()) return showPosToast("warning", "Delivery address is required.");
     if (fulfillmentMethod === "pickup" && pickupMode === "scheduled" && !pickupDate) return showPosToast("warning", "Select a pickup date.");
-    if (posDiscountType !== "none" && !posDiscountId.trim()) return showPosToast("warning", "Enter the Senior/PWD ID number to apply the discount.");
     
     setPosLoading(true);
     try {
@@ -581,8 +650,6 @@ export default function AdminOrders() {
         recipient_name: recipientName || customerName,
         payment_method: posPayMethod,
         payment_reference: posPayMethod === "cash" ? "CASH-WALK-IN" : undefined,
-        pos_discount_type: posDiscountType,
-        pos_discount_id: posDiscountType === "none" ? undefined : posDiscountId.trim(),
         paymongo_success_url: `${paymongoReturnPath}&pos_payment=success`,
         paymongo_cancel_url: `${paymongoReturnPath}&pos_payment=cancelled`,
         branch_name: posBranch
@@ -619,8 +686,6 @@ export default function AdminOrders() {
         setPickupMode("walkin");
         setPickupDate("");
         setRecipientName("");
-        setPosDiscountType("none");
-        setPosDiscountId("");
         setPosSuccess(false);
         setPosOpen(false);
       }, 1500);
@@ -1124,6 +1189,7 @@ export default function AdminOrders() {
             
             {/* Footer */}
             <div className="px-6 py-4 border-t flex flex-col gap-2" style={{ borderColor: modalD.modalFtrBdr, backgroundColor: modalD.modalFtr }}>
+              {canEmailToBranch(viewingOrder) && <BranchEmailPanel order={viewingOrder} isDark={isDark} />}
               <button onClick={() => setViewingOrder(null)}
                 className="w-full py-2 text-sm font-semibold border rounded-lg transition-all"
                 style={{ borderColor: modalD.modalBdr, color: isDark ? "#94a3b8" : "#64748b", backgroundColor: modalD.modalBg }}>
@@ -1496,48 +1562,6 @@ export default function AdminOrders() {
                       )}
                     </div>
                   )}
-
-                  <div className="space-y-3 border-t pt-4" style={{ borderColor: isDark ? "#1e293b" : "#e2e8f0" }}>
-                    <label className="text-[10px] font-bold uppercase tracking-wider" style={{ color: subTxt }}>Customer Discount</label>
-                    <div className="grid grid-cols-3 gap-2">
-                      {[
-                        { key: "none", label: "None" },
-                        { key: "senior", label: "Senior" },
-                        { key: "pwd", label: "PWD" },
-                      ].map(option => (
-                        <button
-                          key={option.key}
-                          type="button"
-                          onClick={() => {
-                            setPosDiscountType(option.key)
-                            if (option.key === "none") setPosDiscountId("")
-                          }}
-                          className="py-2 px-2 text-xs font-bold rounded-lg border transition-all"
-                          style={{
-                            backgroundColor: posDiscountType === option.key ? (isDark ? "rgba(74,222,128,0.12)" : "#f0fdf4") : "transparent",
-                            borderColor: posDiscountType === option.key ? (isDark ? "#4ade80" : G) : (isDark ? "#334155" : "#e2e8f0"),
-                            color: posDiscountType === option.key ? (isDark ? "#4ade80" : DG) : (isDark ? "#94a3b8" : "#64748b"),
-                          }}
-                        >
-                          {option.label}
-                        </button>
-                      ))}
-                    </div>
-                    {posDiscountType !== "none" && (
-                      <input
-                        placeholder={posDiscountType === "senior" ? "Senior Citizen ID number" : "PWD ID number"}
-                        value={posDiscountId}
-                        onChange={e => setPosDiscountId(e.target.value)}
-                        className="w-full px-3 py-2 text-sm border rounded-lg outline-none"
-                        style={{ borderColor: isDark ? "#334155" : "#e2e8f0", backgroundColor: isDark ? "#1e293b" : "white", color: isDark ? "#e2e8f0" : "#1e293b" }}
-                      />
-                    )}
-                    {posDiscountAmount > 0 && (
-                      <p className="text-[11px] leading-relaxed" style={{ color: subTxt }}>
-                        Applies a 20% discount to the POS subtotal.
-                      </p>
-                    )}
-                  </div>
                 </div>
                 </div>
 
@@ -1548,14 +1572,6 @@ export default function AdminOrders() {
                       <span className="font-semibold text-gray-500">Subtotal</span>
                       <span className="font-bold" style={{ color: isDark ? "#e2e8f0" : "#1e293b" }}>PHP {posSubtotal.toLocaleString()}</span>
                     </div>
-                    {posDiscountAmount > 0 && (
-                      <div className="flex justify-between items-center text-xs">
-                        <span className="font-semibold" style={{ color: isDark ? "#93c5fd" : "#1d4ed8" }}>
-                          {posDiscountType === "senior" ? "Senior Discount" : "PWD Discount"} (20%)
-                        </span>
-                        <span className="font-bold" style={{ color: isDark ? "#93c5fd" : "#1d4ed8" }}>-PHP {posDiscountAmount.toLocaleString()}</span>
-                      </div>
-                    )}
                     <div className="flex justify-between items-center pt-2">
                        <span className="text-sm font-semibold text-gray-500">Total Due</span>
                        <span className="text-2xl font-bold text-green-600">PHP {posTotalDue.toLocaleString()}</span>
@@ -1617,8 +1633,8 @@ export default function AdminOrders() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <ExportCSVBtn onClick={handleCSV} isDark={isDark} />
-          <PrintBtn onClick={handlePrint} isDark={isDark} />
+          <ExportCsvButton onClick={handleCSV} isDark={isDark} />
+          <PrintButton onClick={handlePrint} isDark={isDark} />
         </div>
       </div>
 

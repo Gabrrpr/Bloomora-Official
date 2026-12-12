@@ -14,6 +14,7 @@ import {
 } from "../../utils/arrangementRules.js"
 
 import { generateCardMessage, RELATIONSHIP_OPTIONS, OCCASION_OPTIONS, TONE_OPTIONS } from "../../utils/cardMessage.js"
+import { CUSTOMIZATION_SOON_TEXT } from "../../utils/shopContact"
 
 const G  = "#2E8B34"
 const DG = "#0C573E"
@@ -419,7 +420,7 @@ export default function DescribeArrangement({ onNavigate }) {
     }
 
     if (!customizationEnabled) {
-      setError("AI Customization is temporarily disabled during peak seasons.")
+      setError(CUSTOMIZATION_SOON_TEXT)
       return
     }
     if (!prompt.trim()) return
@@ -516,7 +517,7 @@ export default function DescribeArrangement({ onNavigate }) {
 
     if (!result?.price_breakdown?.items?.length) return
     if (!customizationEnabled) {
-      setError("AI Customization is temporarily disabled during peak seasons.")
+      setError(CUSTOMIZATION_SOON_TEXT)
       return
     }
 

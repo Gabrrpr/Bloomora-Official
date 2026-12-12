@@ -26,10 +26,6 @@ function formatApiErrorPayload(payload, fallback) {
 export const api = {
   // ── Core Request Engine ───────────────────────────────────────────────────
   async request(endpoint, options = {}) {
-    if (!navigator.onLine) {
-      throw new Error("No internet connection. Please check your network and try again.");
-    }
-
     const token = localStorage.getItem('access_token');
     const url = `${API_BASE}${endpoint}`;
 
@@ -51,6 +47,11 @@ export const api = {
     try {
       response = await fetch(url, config);
     } catch (error) {
+      // Always try the request first: navigator.onLine can report "offline" by mistake
+      // (VPNs, some Wi-Fi setups, DevTools throttling), and the local backend needs no internet.
+      if (!navigator.onLine) {
+        throw new Error("No internet connection. Please check your network and try again.");
+      }
       throw new Error("Unable to connect to the server.");
     }
 
@@ -222,6 +223,15 @@ export const api = {
 
   async removeProfilePicture() {
     return api.delete('/users/profile/picture');
+  },
+
+  // Email preferences. Order status emails already honor order_updates.
+  async getNotificationPreferences() {
+    return api.get('/notifications/preferences');
+  },
+
+  async updateNotificationPreferences(prefs) {
+    return api.patch('/notifications/preferences', prefs);
   },
 
   // ── Products (Admin) ──────────────────────────────────────────────────────
@@ -549,8 +559,9 @@ export const api = {
     });
   },
 
-  async getWishlist() {
-    return api.get('/users/me/wishlist'); 
+  async getWishlist(branch = null) {
+    const query = branch ? `?branch=${encodeURIComponent(branch)}` : '';
+    return api.get(`/users/me/wishlist${query}`);
   },
 
   async toggleWishlist(productId) {
@@ -575,6 +586,36 @@ export const api = {
 
   async markAllNotificationsRead() {
     return api.request('/notifications/read-all', { method: 'PATCH' });
+  },
+
+  // ── Admin alerts: deliveries today, San Fernando order slips ──────────────
+  async getDeliveriesToday() {
+    return api.get('/orders/admin/deliveries-today');
+  },
+
+  async getBranchEmail() {
+    return api.get('/orders/admin/settings/branch-email');
+  },
+
+  async setBranchEmail(email) {
+    return api.put('/orders/admin/settings/branch-email', { email });
+  },
+
+  async emailOrderToBranch(orderId) {
+    return api.post(`/orders/admin/${encodeURIComponent(orderId)}/email-branch`, {});
+  },
+
+  // ── Live support status and "talk to someone now" ─────────────────────────
+  async getSupportStatus() {
+    return api.get('/chats/support-status');
+  },
+
+  async setSupportStatus(status) {
+    return api.patch('/chats/support-status', { status });
+  },
+
+  async requestUrgentSupport(note = '') {
+    return api.post('/chats/urgent', { note });
   },
 
   // ── Vehicles (Admin Delivery) ─────────────────────────────────────────────

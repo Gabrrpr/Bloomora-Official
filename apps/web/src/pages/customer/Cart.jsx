@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react"
 import { useTheme } from "../../context/ThemeContext"
-import { getCart, setCart, getCartCount } from "../../utils/cart.js"
+import { getCart, setCart, getCartCount, getCachedCart } from "../../utils/cart.js"
+import { ensureSkeletonStyles } from "../../components/SkeletonImage"
 import { computeDiscount } from "../../utils/vouchers.js"
 import { useAuth } from "../../context/AuthContext"
 import { api } from "../../services/api.js"
@@ -38,7 +39,14 @@ export default function Cart({ onNavigate, cartCount, setCartCount }) {
   const { formatPrice } = useCurrency() || {}
   const { branch } = useBranch()
   const money = formatPrice || ((value) => new Intl.NumberFormat(undefined, { style: "currency", currency: "PHP" }).format(Number(value || 0)))
-  const [items, setItems]         = useState([])
+  // Start from the cart already in memory (if any) so returning to the page is
+  // instant; otherwise show placeholders until the saved cart arrives.
+  const [items, setItems]         = useState(() => {
+    const cached = getCachedCart()
+    return Array.isArray(cached) && cached.length ? cached.map(item => ({ ...item, checked: false })) : []
+  })
+  // The in-memory cart starts as an empty list, so only skip the placeholders when it already has items.
+  const [loadingCart, setLoadingCart] = useState(() => !(Array.isArray(getCachedCart()) && getCachedCart().length))
   const [selectAll, setSelectAll] = useState(false)
 
   // ── Voucher ──────────────────────────────────────────────────────────────
@@ -46,6 +54,8 @@ export default function Cart({ onNavigate, cartCount, setCartCount }) {
   const [appliedVoucher, setAppliedVoucher] = useState(null)
   const [voucherMsg, setVoucherMsg]         = useState(null) // { type:"error"|"success", text }
   const [bundleQuote, setBundleQuote]       = useState(null)
+
+  useEffect(ensureSkeletonStyles, [])
 
   useEffect(() => {
     let active = true
@@ -58,6 +68,7 @@ export default function Cart({ onNavigate, cartCount, setCartCount }) {
       // entering the page; a stale navigation response could overwrite items
       // added in another tab or component.
     }).catch(error => console.error("Failed to load cart:", error))
+      .finally(() => { if (active) setLoadingCart(false) })
     return () => { active = false }
   }, [setCartCount])
 
@@ -168,7 +179,7 @@ export default function Cart({ onNavigate, cartCount, setCartCount }) {
 
   return (
     <div className="min-h-screen" style={{ backgroundColor:pageBg }}>
-      <style>{`@keyframes cartRise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}`}</style>
+      <style>{`@keyframes cartRise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}@keyframes cartSpin{to{transform:rotate(360deg)}}.cart-spin{animation:cartSpin .8s linear infinite}`}</style>
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
         <h1 className="text-xl font-bold mb-6" style={{ color:headingC, animation:"cartRise 0.5s ease 0.05s both" }}>Shopping Cart</h1>
 
@@ -297,8 +308,38 @@ export default function Cart({ onNavigate, cartCount, setCartCount }) {
               </div>
             ))}
 
+            {/* Loading: placeholder rows shaped like the cart, never an empty message */}
+            {loadingCart && items.length === 0 && (
+              <div className="rounded-xl overflow-hidden" aria-busy="true" aria-label="Loading your cart"
+                style={{ backgroundColor:cardBg, border:`1px solid ${cardBdr}` }}>
+                <div className="px-4 py-3 flex items-center gap-2.5" style={{ borderBottom:`1px solid ${hdrBdr}`, backgroundColor:hdrBg }}>
+                  <span className="w-4 h-4 rounded" style={{ border:`2px solid ${cardBdr}` }}/>
+                  <span className="sk-loading sk-tone-auto h-3.5 w-28 rounded"/>
+                  <span className="ml-auto flex items-center gap-2 text-xs font-medium" style={{ color:subC }}>
+                    <span className="cart-spin inline-block w-3.5 h-3.5 rounded-full border-2" style={{ borderColor:G, borderRightColor:"transparent" }}/>
+                    Loading your cart...
+                  </span>
+                </div>
+                {[0, 1, 2].map(i => (
+                  <div key={i} className="px-4 py-4 flex items-start gap-3 sm:gap-4" style={{ borderBottom: i < 2 ? `1px solid ${hdrBdr}` : "none" }}>
+                    <span className="w-4 h-4 mt-1 rounded flex-shrink-0" style={{ border:`2px solid ${cardBdr}` }}/>
+                    <span className="sk-loading sk-tone-auto w-14 h-14 sm:w-16 sm:h-16 rounded-lg flex-shrink-0"/>
+                    <div className="flex-1 min-w-0 space-y-2 pt-0.5">
+                      <span className="sk-loading sk-tone-auto block h-3.5 rounded" style={{ width: `${58 - i * 10}%` }}/>
+                      <span className="sk-loading sk-tone-auto block h-3 rounded w-4/5"/>
+                      <span className="sk-loading sk-tone-auto block h-3 rounded w-2/5"/>
+                    </div>
+                    <div className="hidden sm:flex flex-col items-end gap-2 flex-shrink-0">
+                      <span className="sk-loading sk-tone-auto block h-8 w-24 rounded-lg"/>
+                      <span className="sk-loading sk-tone-auto block h-3.5 w-16 rounded"/>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
             {/* Empty */}
-            {items.length === 0 && (
+            {!loadingCart && items.length === 0 && (
               <div className="rounded-xl p-8 text-center"
                 style={{ backgroundColor:cardBg, border:`1px solid ${cardBdr}` }}>
                 <p className="text-sm mb-3" style={{ color:subC }}>Your cart is empty.</p>

@@ -12,6 +12,7 @@ import { prepareGenerationSound, playGenerationSound } from "../../utils/generat
 import arrangementBouquet from "../../assets/MakeItPersonal/arrangement_bouquet.webp"
 import arrangementBox from "../../assets/MakeItPersonal/arrangement_box.webp"
 import arrangementVase from "../../assets/MakeItPersonal/arrangement_vase.webp"
+import { CUSTOMIZATION_SOON_TEXT } from "../../utils/shopContact"
 
 const G  = "#2E8B34"
 const DG = "#0C573E"
@@ -532,7 +533,7 @@ export default function MixAndMatch({ onNavigate }) {
     }
 
     if (!customizationEnabled) {
-      setError("AI Customization is temporarily disabled during peak seasons.")
+      setError(CUSTOMIZATION_SOON_TEXT)
       return
     }
     setGenerating(true); setError(""); setUnavailableItems([]); setRecipeReview(null)

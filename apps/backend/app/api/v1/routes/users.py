@@ -102,6 +102,10 @@ class UserUpdateRequest(BaseModel):
     is_active: Optional[bool] = None
     is_verified: Optional[bool] = None
     must_change_password: Optional[bool] = None
+    # Only read by PATCH /users/me: a customer changing their own email must
+    # confirm it with their current password.
+    email: Optional[str] = None
+    current_password: Optional[str] = None
 
 class DeleteMyAccountRequest(BaseModel):
     password: str
@@ -385,6 +389,17 @@ def update_me(
     if payload.phone_number is not None: user.phone_number = payload.phone_number
     if payload.address is not None: user.address = payload.address
 
+    new_email = (payload.email or "").strip().lower()
+    if new_email and new_email != (user.email or "").strip().lower():
+        if not payload.current_password or not verify_password(payload.current_password, user.password_hash or ""):
+            raise HTTPException(status_code=400, detail="Your current password is incorrect.")
+        if "@" not in new_email or "." not in new_email.split("@")[-1] or len(new_email) > 255:
+            raise HTTPException(status_code=400, detail="Please enter a valid email address.")
+        taken = db.query(User).filter(func.lower(User.email) == new_email, User.id != user.id).first()
+        if taken:
+            raise HTTPException(status_code=400, detail="That email is already used by another account.")
+        user.email = new_email
+
     user.updated_at = datetime.now(timezone.utc)
     db.commit()
     db.refresh(user)
@@ -581,7 +596,11 @@ def delete_my_account(
 
 
 @router.get("/me/wishlist", response_model=List[dict])
-def get_wishlist(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def get_wishlist(
+    branch: Optional[str] = Query(None, description="Branch for stock and pricing, e.g. Manila"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     wishlist_items = db.query(WishlistItem).filter(WishlistItem.user_id == current_user.id).all()
 
     product_ids = [item.product_id for item in wishlist_items]
@@ -590,15 +609,24 @@ def get_wishlist(db: Session = Depends(get_db), current_user: User = Depends(get
 
     products = db.query(Product).filter(Product.id.in_(product_ids), Product.is_visible == True).all()
 
+    # Same product payload the Shop uses, so wishlist cards show stock, sale price, etc.
+    from app.api.v1.routes.products import serialize_product
+
     result = []
     for p in products:
-        result.append({
-            "id": str(p.id),
-            "name": p.name,
-            "price": float(p.price) if p.price else 0,
-            "image_url": p.image_url,
-            "status": p.status.value if hasattr(p.status, "value") else str(p.status)
-        })
+        try:
+            result.append(serialize_product(p, db, branch))
+        except Exception as exc:
+            print(f"Wishlist product serialize fallback for {p.id}: {type(exc).__name__}: {exc}")
+            db.rollback()
+            result.append({
+                "id": str(p.id),
+                "name": p.name,
+                "price": float(p.price) if p.price else 0,
+                "image_url": p.image_url,
+                "image": p.image_url,
+                "status": p.status.value if hasattr(p.status, "value") else str(p.status),
+            })
     return result
 
 

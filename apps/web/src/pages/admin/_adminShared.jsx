@@ -105,21 +105,44 @@ export function BranchBadge({ branch }) {
   );
 }
 
-// ── Export button (kept for backward compat) ───────────────────────────────
-export function ExportBtn({ onClick }) {
+// ── Toolbar actions: Export CSV + Print (one look on every admin page) ──────
+const DOWNLOAD_ICON = "M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
+const PRINT_ICON = "M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"
+
+function ToolbarButton({ onClick, icon, label, title, disabled = false, className = "" }) {
   const t = useTokens()
+  const bg = t.isDark ? "#1e293b" : "#ffffff"
+  const hover = t.isDark ? "#2d3f55" : "#f8fafc"
   return (
-    <button onClick={onClick}
-      className="no-print flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold border rounded-md transition-all active:scale-95"
-      style={{ borderColor: t.cardBorder, color: t.textSecondary, backgroundColor: t.cardBg }}
-      onMouseEnter={e => e.currentTarget.style.backgroundColor = t.hoverBg}
-      onMouseLeave={e => e.currentTarget.style.backgroundColor = t.cardBg}>
-      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+    <button
+      type="button"
+      onClick={onClick}
+      title={title}
+      disabled={disabled}
+      className={`no-print flex items-center justify-center gap-1.5 px-3.5 py-2 text-sm font-semibold border rounded-md whitespace-nowrap transition-colors active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
+      style={{ borderColor: t.isDark ? "#374151" : "#dde3ec", color: t.isDark ? "#cbd5e1" : "#374151", backgroundColor: bg }}
+      onMouseEnter={e => { if (!disabled) e.currentTarget.style.backgroundColor = hover }}
+      onMouseLeave={e => { e.currentTarget.style.backgroundColor = bg }}
+    >
+      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={icon} />
       </svg>
-      Export
+      {label}
     </button>
   )
+}
+
+export function ExportCsvButton({ onClick, title = "Download this list as a CSV file", disabled, className }) {
+  return <ToolbarButton onClick={onClick} icon={DOWNLOAD_ICON} label="Export CSV" title={title} disabled={disabled} className={className} />
+}
+
+export function PrintButton({ onClick, title = "Print or save as PDF", disabled, className }) {
+  return <ToolbarButton onClick={onClick} icon={PRINT_ICON} label="Print" title={title} disabled={disabled} className={className} />
+}
+
+// Older name, kept so existing imports keep working.
+export function ExportBtn(props) {
+  return <ExportCsvButton {...props} />
 }
 
 // ── Stat card ─────────────────────────────────────────────────────────────────

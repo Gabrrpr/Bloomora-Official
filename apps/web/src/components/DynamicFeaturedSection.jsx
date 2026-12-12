@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useMemo } from "react"
 import { useTheme } from "../context/ThemeContext"
 import { api } from "../services/api"
 import { useCurrency } from "../context/CuurencyContext" 
+import SkeletonImage from "./SkeletonImage"
 
 const G  = "#2E8B34"
 const DG = "#0C573E"
@@ -176,7 +177,7 @@ function SectionBlock({ data, products, onNavigate, onPreview, isDark }) {
                   className={`group relative aspect-square overflow-hidden rounded-2xl transition-transform hover:-translate-y-1 hover:shadow-xl ${i === 1 ? "lg:mt-8" : ""}`}
                   style={{ border: `1px solid ${tileBdr}`, backgroundColor: tileBg }}>
                   {linked?.image && (
-                    <img src={linked.image} alt={cat.label} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110" />
+                    <SkeletonImage src={linked.image} alt={cat.label} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110" />
                   )}
                   <div className="absolute inset-0 flex flex-col justify-end p-3 sm:p-4"
                     style={{ background: "linear-gradient(to top, rgba(12,87,62,0.85) 0%, rgba(12,87,62,0.1) 60%, transparent 100%)" }}>
@@ -215,7 +216,7 @@ function SectionBlock({ data, products, onNavigate, onPreview, isDark }) {
                   className="group flex flex-col text-left rounded-xl overflow-hidden transition-all hover:shadow-xl"
                   style={{ backgroundColor: isDark ? "#1a2332" : "#ffffff", border: `1px solid ${isDark ? "#2d3748" : "#f3f4f6"}` }}>
                   <div className="relative aspect-square overflow-hidden bg-gray-50">
-                    <img src={p.image} alt={p.name} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
+                    <SkeletonImage src={p.image} alt={p.name} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
                     <div className="feat-sheen" />
                     {ribbon && ribbonColor && (
                       <div className="absolute top-3 left-0 z-10 shadow-sm">

@@ -374,7 +374,7 @@ export default function Testimonials() {
           <div className="w-12 h-[3px] mx-auto rounded-full mb-9"
             style={{ backgroundColor:accentG, boxShadow:isDark?"0 0 10px rgba(74,222,128,0.5)":"none" }}/>
           <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-3">
-            <a href="https://www.facebook.com/profile.php?id=100063877087893" target="_blank" rel="noopener noreferrer"
+            <a href="https://www.facebook.com/estingsflowershop" target="_blank" rel="noopener noreferrer"
               className="inline-flex items-center justify-center gap-2.5 rounded-full px-7 py-3 text-sm font-semibold transition-all duration-200 hover:scale-[1.04] active:scale-95"
               style={{ minWidth:160, backgroundColor:"#1877F2", color:"#ffffff", boxShadow:fbGlow }}
               onMouseEnter={e => e.currentTarget.style.boxShadow=fbGlowHov}

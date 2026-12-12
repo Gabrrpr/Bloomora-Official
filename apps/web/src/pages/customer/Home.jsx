@@ -1,4 +1,4 @@
-import { useState, useEffect, Fragment } from "react"
+import { useState, useEffect } from "react"
 import { useTheme } from "../../context/ThemeContext"
 import { useBranch } from "../../context/BranchContext" 
 import { api } from "../../services/api.js"
@@ -19,7 +19,7 @@ import BackToTop from "../../components/BackToTop.jsx"
 import ProductPreviewModal from "../../components/ProductPreviewModal.jsx" 
 import GridCard from "../../components/GridCard.jsx"
 
-function FlashCountdown({ endTime, isDark }) {
+function FlashCountdown({ endTime }) {
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 1000)
@@ -34,31 +34,21 @@ function FlashCountdown({ endTime, isDark }) {
   const hours = Math.floor((totalSec % 86400) / 3600)
   const mins  = Math.floor((totalSec % 3600) / 60)
   const secs  = totalSec % 60
-
-  const units = [
-    ...(days > 0 ? [{ v: days, l: "Days" }] : []),
-    { v: hours, l: "Hrs" },
-    { v: mins,  l: "Min" },
-    { v: secs,  l: "Sec" },
-  ]
-
   const pad = n => String(n).padStart(2, "0")
+  const parts = [...(days > 0 ? [`${days}d`] : []), pad(hours), pad(mins), pad(secs)]
 
   return (
-    <div className="flex items-center gap-2">
-      <span className="text-xs font-semibold" style={{ color: isDark ? "#94a3b8" : "#6b7280" }}>
-        Ends in
-      </span>
+    <div className="flex items-center gap-2" aria-label={`Sale ends in ${days > 0 ? `${days} days ` : ""}${hours} hours ${mins} minutes`}>
+      <span className="text-[13px] font-semibold text-white/90">Ends in</span>
       <div className="flex items-center gap-1">
-        {units.map((u, i) => (
-          <Fragment key={u.l}>
-            {i > 0 && <span className="text-sm font-bold" style={{ color: isDark ? "#fdba74" : "#ea580c" }}>:</span>}
-            <div className="flex flex-col items-center justify-center min-w-[34px] px-1.5 py-1 rounded-md"
-              style={{ backgroundColor: isDark ? "rgba(249,115,22,0.14)" : "#fff3e8", border: `1px solid ${isDark ? "rgba(249,115,22,0.28)" : "#fcdcc0"}` }}>
-              <span className="text-sm font-bold tabular-nums leading-none" style={{ color: isDark ? "#fdba74" : "#c2410c" }}>{pad(u.v)}</span>
-              <span className="text-[8px] font-semibold uppercase tracking-wide mt-0.5" style={{ color: isDark ? "#94a3b8" : "#9ca3af" }}>{u.l}</span>
-            </div>
-          </Fragment>
+        {parts.map((part, i) => (
+          <span key={i} className="flex items-center gap-1">
+            {i > 0 && <span className="text-white font-bold text-sm leading-none">:</span>}
+            <span className="min-w-[30px] text-center px-1.5 py-1 rounded-md text-sm font-bold tabular-nums text-white leading-none"
+              style={{ backgroundColor: "#1c1917" }}>
+              {part}
+            </span>
+          </span>
         ))}
       </div>
     </div>
@@ -68,8 +58,6 @@ function FlashCountdown({ endTime, isDark }) {
 export default function Home({ onNavigate, isCustomizationEnabled }) {
   const { isDark } = useTheme()
   const { branch = "Manila" } = useBranch() || {}
-
-  console.log("📍 Home.jsx detected branch change:", branch)
 
   const [previewProduct, setPreviewProduct] = useState(null)
   const [flashSales, setFlashSales] = useState([])
@@ -101,6 +89,13 @@ export default function Home({ onNavigate, isCustomizationEnabled }) {
     .map(d => new Date(d))
     .filter(d => !isNaN(d) && d > new Date())
     .sort((a, b) => a - b)[0] || null
+
+  // Biggest markdown in the current sale, for the "Up to X% off" line.
+  const flashMaxOff = branchFlashSales.reduce((max, p) => {
+    const price = Number(p.price) || 0
+    const original = Number(p.original_price || p.original) || 0
+    return original > price ? Math.max(max, Math.round((1 - price / original) * 100)) : max
+  }, 0)
 
   const toggleWishlist = async (id) => {
     const productId = String(id)
@@ -136,62 +131,46 @@ export default function Home({ onNavigate, isCustomizationEnabled }) {
     <div style={{ backgroundColor: isDark ? "#0f172a" : "#ffffff" }}>
       <div className="relative overflow-hidden">
         <FallingRoses />
-        <HeroCarousel onNavigate={onNavigate} />
+        <HeroCarousel onNavigate={onNavigate} hideCustomization={isCustomizationEnabled === false} />
       </div>
 
       <FeaturesBar />
 
       {branchFlashSales.length > 0 && (
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-4">
-          {/* One warm-orange box holding the whole flash sale */}
-          <div className="rounded-2xl overflow-hidden"
-            style={{
-              background: isDark
-                ? "linear-gradient(135deg, #1c1410 0%, #2a1812 100%)"
-                : "linear-gradient(135deg, #fff7ed 0%, #ffe8d1 100%)",
-              border: `1px solid ${isDark ? "#3d2a1c" : "#fcd2a8"}`,
-              boxShadow: isDark ? "0 8px 28px rgba(0,0,0,0.28)" : "0 10px 30px rgba(234,88,12,0.12)",
-            }}>
-            {/* Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-5 pt-5 pb-4">
-              <div className="flex items-end justify-between gap-3 flex-1">
-                <div>
-                  <div
-                    className="inline-flex items-center gap-2 rounded-full px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider mb-2"
-                    style={{
-                      backgroundColor: isDark ? "rgba(251,146,60,0.14)" : "#ffedd5",
-                      color: isDark ? "#fdba74" : "#c2410c",
-                    }}
-                  >
-                    <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: isDark ? "#fdba74" : "#f97316" }} />
-                    Limited-time deals
-                  </div>
-                  <h2 className="text-2xl sm:text-3xl font-extrabold leading-tight tracking-tight" style={{ color: isDark ? "#f8fafc" : "#111827" }}>
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-2">
+          <div className="rounded-xl overflow-hidden"
+            style={{ border: `1px solid ${isDark ? "#4a2a17" : "#FAD3B4"}`, backgroundColor: isDark ? "#1a130e" : "#FFF6EF" }}>
+            {/* Orange sale bar */}
+            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 sm:px-6 py-4"
+              style={{ background: "linear-gradient(90deg, #E2520C 0%, #F97316 100%)" }}>
+              <div className="flex items-center gap-3 min-w-0">
+                <svg className="w-8 h-8 flex-shrink-0" viewBox="0 0 24 24" fill="#FFFFFF" aria-hidden="true">
+                  <path d="M13.2 2 4.5 13.4c-.3.4 0 .9.5.9h5.6l-1.3 7.2c-.1.6.6.9 1 .4L19 10.6c.3-.4 0-.9-.5-.9h-5.6l1.3-7.2c.1-.6-.6-.9-1-.5Z" />
+                </svg>
+                <div className="min-w-0">
+                  <h2 className="text-[26px] sm:text-[30px] font-extrabold uppercase italic leading-none tracking-wide text-white">
                     Flash Sale
                   </h2>
-                  <p className="text-sm mt-1" style={{ color: isDark ? "#cbd5e1" : "#64748b" }}>
-                    Branch-ready deals with live markdowns and fresh availability.
+                  <p className="text-[13px] mt-1.5 text-white/90">
+                    {flashMaxOff > 0 ? `Up to ${flashMaxOff}% off` : "Limited-time prices"} at our {branch} branch, while stocks last.
                   </p>
                 </div>
               </div>
-              {flashEndsAt && <FlashCountdown endTime={flashEndsAt} isDark={isDark} />}
+              {flashEndsAt && <FlashCountdown endTime={flashEndsAt} />}
             </div>
-            {/* Divider */}
-            <div className="h-px mx-5" style={{ backgroundColor: isDark ? "#3d2a1c" : "#fcdcc0" }} />
-            {/* Products */}
-            <div className="p-4 sm:p-5">
-              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
-                {branchFlashSales.map(product => (
-                  <div key={product.id} className="min-w-0">
-                    <GridCard
-                      product={product}
-                      wishlist={wishlist}
-                      toggleWishlist={toggleWishlist}
-                      onPreview={setPreviewProduct}
-                    />
-                  </div>
-                ))}
-              </div>
+            {/* Deals */}
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4 p-3 sm:p-5">
+              {branchFlashSales.map(product => (
+                <div key={product.id} className="min-w-0">
+                  <GridCard
+                    product={product}
+                    wishlist={wishlist}
+                    toggleWishlist={toggleWishlist}
+                    onPreview={setPreviewProduct}
+                    tone="sale"
+                  />
+                </div>
+              ))}
             </div>
           </div>
         </section>
@@ -199,6 +178,7 @@ export default function Home({ onNavigate, isCustomizationEnabled }) {
 
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <RecommendedProducts
+          onNavigate={onNavigate}
           onPreview={setPreviewProduct}
           toggleWishlist={toggleWishlist}
           wishlist={wishlist}
@@ -223,7 +203,8 @@ export default function Home({ onNavigate, isCustomizationEnabled }) {
         onPreview={setPreviewProduct}
       />
 
-      <CustomizeSection onNavigate={onNavigate} isCustomizationEnabled={isCustomizationEnabled} />
+      {/* Promotes Make it Personal, so it only shows while the admin has customization switched on. */}
+      {isCustomizationEnabled === true && <CustomizeSection onNavigate={onNavigate} />}
       <Testimonials />
       <HomeFAQ onNavigate={onNavigate} />
       <Footer onNavigate={onNavigate} />

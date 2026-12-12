@@ -4,6 +4,7 @@ import { useAuth } from "../context/AuthContext.jsx";
 import { useTheme } from "../context/ThemeContext.jsx";
 import { getCartCount, getCart, getCachedCart } from "../utils/cart.js";
 import { api } from "../services/api.js";
+import { VIBER_DISPLAY, VIBER_URL, openSiteChat, CUSTOM_BOUQUET_PREFILL } from "../utils/shopContact";
 import estingsLogo from "../assets/EstingsLogo.svg";
 import estingsText from "../assets/Estings.svg";
 
@@ -87,14 +88,14 @@ const PROMOTIONS = [
 ];
 
 const SOCIAL_LINKS = [
-  { name: "Facebook",  href: "https://www.facebook.com/profile.php?id=100063877087893", icon: <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M18 2h-3a5 5 0 00-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 011-1h3z"/></svg> },
+  { name: "Facebook",  href: "https://www.facebook.com/estingsflowershop", icon: <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M18 2h-3a5 5 0 00-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 011-1h3z"/></svg> },
   { name: "Instagram", href: "https://www.instagram.com/estingsflowershop/", icon: <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg> },
   { name: "Gmail",     href: "mailto:estingsflowerintl@gmail.com", icon: <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 512 512"><path d="M488 261.8C488 403.3 391.1 504 248 504 110.8 504 0 393.2 0 256S110.8 8 248 8c66.8 0 123 24.5 166.3 64.9l-67.5 64.9C258.5 52.6 94.3 116.6 94.3 256c0 86.5 69.1 156.6 153.7 156.6 98.2 0 135-70.4 140.8-106.9H248v-85.3h236.1c2.3 12.7 3.9 24.9 3.9 41.4z"/></svg> },
 ];
 
 const BRANCHES = {
   Manila:   { address: "Laon-Laan Cor. Dos Castillas St., Sampaloc, Manila", hours: "Mon – Sat, 9:00 AM – 9:00 PM",  phone: "+63 918 902 2401", image: manilaBranchImg },
-  Pampanga: { address: "McArthur Hi-way, Dolores, San Fernando, Pampanga",   hours: "Mon – Sat, 7:30 AM – 5:00 PM", phone: "+63 045 961 5378", image: pampangaBranchImg },
+  Pampanga: { address: "McArthur Hi-way, Dolores, San Fernando, Pampanga",   hours: "Mon – Sat, 7:30 AM – 5:00 PM", phone: null, image: pampangaBranchImg },
 };
 
 // ── Floating Hearts ───────────────────────────────────────────────────────────
@@ -258,7 +259,7 @@ function BranchModal({ branch, onClose }) {
                   { label:"Address", icon:<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>, value: info.address },
                   { label:"Store Hours", icon:<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>, value: info.hours },
                   { label:"Phone", icon:<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"/></svg>, value: info.phone },
-                ].map(row => (
+                ].filter(row => row.value).map(row => (
                   <div key={row.label} className="flex items-start gap-3">
                     <div
                       className="flex items-center justify-center flex-shrink-0 rounded-lg mt-px w-[34px] h-[34px]"
@@ -409,7 +410,7 @@ function PromoCarousel({ onNavigate, leftSlot, promos }) {
           }}>
             <span className="sm:hidden">{promo.short}</span>
             <span className="hidden sm:inline">{promo.text}</span>
-            &nbsp;<strong>{promo.highlight}</strong>{" — "}
+            &nbsp;<strong>{promo.highlight}</strong>{" · "}
             <button onClick={(e) => { e.stopPropagation(); onNavigate?.(promo.page, promo.param); }} style={{ fontWeight:700, textDecoration:"underline", textUnderlineOffset:"2px", background:"none", border:"none", color:"white", cursor:"pointer", letterSpacing:"0.05em", padding:0, display:"inline", whiteSpace:"nowrap" }}
               onMouseEnter={e => e.currentTarget.style.opacity="0.75"} onMouseLeave={e => e.currentTarget.style.opacity="1"}>{promo.cta}</button>
           </span>
@@ -1237,10 +1238,29 @@ export default function Navbar({ cartCount: propCartCount, onNavigate, isCustomi
                 )}
 
                 {showLockTooltip && !isCustomizationEnabled && (
-                  <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2 w-64 p-3 rounded-xl shadow-xl text-xs z-50 text-white bg-gray-900 border border-gray-800">
-                    <div className="font-bold text-amber-400 mb-1 flex items-center gap-1">⚠️ Customization Paused</div>
-                    Due to high seasonal demand, we are temporarily unable to cater customized products. Please choose from our signature catalogs!
-                    <div className="absolute bottom-full left-1/2 -translate-x-1/2 border-4 border-transparent border-b-gray-900" />
+                  // pt-2 (not mt-2) keeps the pointer inside the hover area on the way down to the buttons.
+                  <div className="absolute top-full left-1/2 -translate-x-1/2 pt-2 z-50">
+                    <div className="relative w-[290px] p-4 rounded-2xl shadow-xl text-xs text-white" style={{ background: "linear-gradient(160deg,#0C573E,#083d2c)", border: "1px solid rgba(255,255,255,0.10)" }}>
+                      <div className="absolute bottom-full left-1/2 -translate-x-1/2 border-[6px] border-transparent" style={{ borderBottomColor: "#0C573E" }} />
+                      <span className="inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full mb-2" style={{ background: "#FDE68A", color: "#78350F" }}>Coming soon</span>
+                      <p className="font-semibold text-[13.5px] leading-snug mb-1">Online customization is on its way</p>
+                      <p className="leading-relaxed" style={{ color: "rgba(255,255,255,0.78)" }}>
+                        We still make custom bouquets. Message us here on the website, or on Viber at <span className="font-semibold text-white whitespace-nowrap">{VIBER_DISPLAY}</span>, where we reply fastest.
+                      </p>
+                      <div className="flex gap-2 mt-3">
+                        <button type="button"
+                          onClick={(e) => { e.stopPropagation(); setShowLockTooltip(false); openSiteChat(CUSTOM_BOUQUET_PREFILL); }}
+                          className="flex-1 py-2 rounded-lg text-[12px] font-semibold transition-opacity hover:opacity-90"
+                          style={{ background: "#ffffff", color: "#0C573E" }}>
+                          Message us
+                        </button>
+                        <a href={VIBER_URL}
+                          className="flex-1 py-2 rounded-lg text-[12px] font-semibold text-center text-white no-underline transition-opacity hover:opacity-90"
+                          style={{ background: "#7360F2" }}>
+                          Open Viber
+                        </a>
+                      </div>
+                    </div>
                   </div>
                 )}
               </div>
@@ -1487,12 +1507,27 @@ export default function Navbar({ cartCount: propCartCount, onNavigate, isCustomi
           <div className="px-3 py-4" style={{ borderBottom: `1px solid ${drawerBorder}` }}>
             <div className="flex items-center justify-between mb-2 px-2">
               <p className="text-xs font-bold uppercase tracking-widest" style={{ color: drawerHeadingGreen }}>Make it Personal</p>
-              {!isCustomizationEnabled && <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 uppercase">Disabled</span>}
+              {!isCustomizationEnabled && <span className="text-[9px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wide" style={{ background: "#FDE68A", color: "#78350F" }}>Coming soon</span>}
             </div>
             {!isCustomizationEnabled && (
-              <p className="text-[11px] leading-relaxed px-2 text-amber-600 font-medium mb-3">
-                Custom bouquet ordering is temporarily paused. Please pick from our standard options.
-              </p>
+              <div className="mx-2 mb-3 p-3 rounded-xl" style={{ background: isDark ? "rgba(74,222,128,0.08)" : "#F0F8F2", border: `1px solid ${isDark ? "rgba(74,222,128,0.18)" : "#CFE6D4"}` }}>
+                <p className="text-[12px] leading-relaxed" style={{ color: drawerText }}>
+                  Online customization is coming soon. We still make custom bouquets: message us here, or on Viber at <span className="font-semibold whitespace-nowrap">{VIBER_DISPLAY}</span>, where we reply fastest.
+                </p>
+                <div className="flex gap-2 mt-2.5">
+                  <button type="button"
+                    onClick={(e) => { e.stopPropagation(); setMobileOpen(false); openSiteChat(CUSTOM_BOUQUET_PREFILL); }}
+                    className="flex-1 py-2 rounded-lg text-[12px] font-semibold text-white"
+                    style={{ background: "#0C573E" }}>
+                    Message us
+                  </button>
+                  <a href={VIBER_URL}
+                    className="flex-1 py-2 rounded-lg text-[12px] font-semibold text-center text-white no-underline"
+                    style={{ background: "#7360F2" }}>
+                    Open Viber
+                  </a>
+                </div>
+              </div>
             )}
             <div className="space-y-0.5">
               {MIP_OPTIONS.map(opt => {

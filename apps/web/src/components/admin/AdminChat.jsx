@@ -88,6 +88,15 @@ function ProductContextPreview({ contextId, products, onPreview }) {
   if (!contextId) return null;
   const contextValue = String(contextId);
 
+  if (contextValue === "urgent-request") {
+    return (
+      <div className="flex items-center gap-1.5 px-2.5 py-1 mb-1.5 w-fit rounded-md border border-red-200 bg-red-50 dark:border-red-900/60 dark:bg-red-950/30">
+        <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
+        <span className="text-[10px] font-bold uppercase tracking-wider text-red-700 dark:text-red-300">Wants to talk now</span>
+      </div>
+    );
+  }
+
   if (contextValue.startsWith("support-automation:")) {
     const rawTopic = contextValue.slice("support-automation:".length) || "support";
     const topic = rawTopic.replace(/[_-]+/g, " ").replace(/\b\w/g, letter => letter.toUpperCase());
@@ -296,6 +305,30 @@ export default function AdminChat() {
   
   // 🚀 NEW: State for products to perform the lookup
   const [allProducts, setAllProducts] = useState([]);
+  const [supportStatus, setSupportStatus] = useState("available");
+  const [savingStatus, setSavingStatus] = useState(false);
+
+  useEffect(() => {
+    api.getSupportStatus?.()
+      .then(res => { if (res?.status) setSupportStatus(res.status) })
+      .catch(() => {});
+  }, []);
+
+  const toggleSupportStatus = async () => {
+    if (savingStatus) return;
+    const next = supportStatus === "available" ? "away" : "available";
+    setSavingStatus(true);
+    setSupportStatus(next);
+    try {
+      const res = await api.setSupportStatus(next);
+      if (res?.status) setSupportStatus(res.status);
+    } catch (err) {
+      console.error("Failed to update support status", err);
+      setSupportStatus(next === "available" ? "away" : "available");
+    } finally {
+      setSavingStatus(false);
+    }
+  };
 
   const fileInputRef = useRef(null)
 
@@ -486,6 +519,8 @@ export default function AdminChat() {
     
     websocket.onmessage = (event) => {
       const data = JSON.parse(event.data);
+      if (data?.type === "support_status") { if (data.status) setSupportStatus(data.status); return; }
+      if (data?.type === "urgent_request") { loadConversations(); return; }
       const incomingId = String(data.customer_id || data.user_id || data.sender_id);
       
       if (activeIdRef.current && incomingId === String(activeIdRef.current)) {
@@ -547,7 +582,33 @@ export default function AdminChat() {
         @keyframes convoSpin { to { transform: rotate(360deg); } }
       `}</style>
 
-      <h1 className={`text-xl font-bold ${entered ? "" : "chat-rise"}`} style={{ color: bodyTxt }}>Messages</h1>
+      <div className={`flex flex-wrap items-center justify-between gap-3 ${entered ? "" : "chat-rise"}`}>
+        <h1 className="text-xl font-bold" style={{ color: bodyTxt }}>Messages</h1>
+        <div className="flex items-center gap-3">
+          <span className="text-xs hidden sm:inline" style={{ color: subTxt }}>
+            {supportStatus === "available" ? "Customers see you as available" : "Customers see the team as away"}
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={supportStatus === "available"}
+            onClick={toggleSupportStatus}
+            disabled={savingStatus}
+            className="flex items-center gap-2 pl-2.5 pr-3 py-1.5 rounded-full border text-xs font-semibold transition-colors disabled:opacity-70"
+            style={{
+              borderColor: supportStatus === "available" ? (isDark ? "rgba(74,222,128,0.35)" : "#bbf7d0") : (isDark ? "#334155" : "#e2e8f0"),
+              backgroundColor: supportStatus === "available" ? (isDark ? "rgba(74,222,128,0.10)" : "#f0fdf4") : (isDark ? "#1e293b" : "#f8fafc"),
+              color: supportStatus === "available" ? (isDark ? "#4ade80" : DG) : subTxt,
+            }}
+            title="Switch your live chat status"
+          >
+            <span className="relative inline-flex w-7 h-4 rounded-full transition-colors" style={{ backgroundColor: supportStatus === "available" ? G : (isDark ? "#475569" : "#cbd5e1") }}>
+              <span className="absolute top-0.5 w-3 h-3 rounded-full bg-white transition-all" style={{ left: supportStatus === "available" ? "14px" : "2px" }} />
+            </span>
+            {supportStatus === "available" ? "Available" : "Away"}
+          </button>
+        </div>
+      </div>
       <div className={`flex rounded-2xl overflow-hidden shadow-sm ${entered ? "" : "chat-rise"}`} style={{ backgroundColor: cardBg, border: `1px solid ${cardBdr}`, height: "calc(100vh - 180px)", animationDelay: "0.18s" }}>
 
         {/* Sidebar — full width on mobile, hidden once a conversation is open */}

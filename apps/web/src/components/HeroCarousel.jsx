@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useTheme } from "../context/ThemeContext"
 import { api } from "../services/api.js"
 
@@ -91,9 +91,11 @@ function shortTitle(slide) {
   return String(slide.headline || slide.tag || "Our flowers").split("\n")[0]
 }
 
-export default function HeroCarousel({ onNavigate, slides: previewSlides = null, initialSlide = 0, readOnly = false }) {
+const CUSTOMIZATION_PAGES = new Set(["make-it-personal", "mix-and-match", "describe-arrangement"])
+
+export default function HeroCarousel({ onNavigate, slides: previewSlides = null, initialSlide = 0, readOnly = false, hideCustomization = false }) {
   const { isDark } = useTheme()
-  const [heroes, setHeroes] = useState(() => (
+  const [allHeroes, setHeroes] = useState(() => (
     Array.isArray(previewSlides) && previewSlides.length > 0
       ? normalizeSlides(previewSlides)
       : DEFAULT_HEROES
@@ -103,11 +105,42 @@ export default function HeroCarousel({ onNavigate, slides: previewSlides = null,
       ? Math.min(Math.max(initialSlide, 0), previewSlides.length - 1)
       : 0
   ))
+  // With customization switched off in the admin, drop the slides that send
+  // people to Make it Personal (unless that would leave nothing to show).
+  const heroes = useMemo(() => {
+    if (!hideCustomization) return allHeroes
+    const kept = allHeroes.filter(h => !CUSTOMIZATION_PAGES.has(h.ctaNav))
+    return kept.length > 0 ? kept : allHeroes
+  }, [allHeroes, hideCustomization])
+  useEffect(() => {
+    if (current >= heroes.length) setCurrent(0)
+  }, [current, heroes.length])
   const [animating, setAnimating] = useState(false)
   const [progress, setProgress] = useState(0)
   const [interactionPaused, setInteractionPaused] = useState(false)
   const [userPaused, setUserPaused] = useState(false)
   const paused = interactionPaused || userPaused
+
+  // Preload the slide photos so the hero shows a shimmer, not a black box,
+  // until the current photo is ready. A photo that fails counts as done.
+  const [loadedImages, setLoadedImages] = useState(() => new Set())
+  const imageKey = heroes.map((slide) => slide.image || "").join("|")
+  useEffect(() => {
+    let alive = true
+    const markLoaded = (src) => {
+      if (!alive) return
+      setLoadedImages((prev) => (prev.has(src) ? prev : new Set(prev).add(src)))
+    }
+    imageKey.split("|").filter(Boolean).forEach((src) => {
+      const img = new Image()
+      img.onload = () => markLoaded(src)
+      img.onerror = () => markLoaded(src)
+      img.src = src
+      if (img.complete && img.naturalWidth > 0) markLoaded(src)
+    })
+    return () => { alive = false }
+  }, [imageKey])
+  const isLoaded = (slide) => !slide?.image || loadedImages.has(slide.image)
 
   useEffect(() => {
     if (Array.isArray(previewSlides)) {
@@ -158,7 +191,7 @@ export default function HeroCarousel({ onNavigate, slides: previewSlides = null,
     return () => cancelAnimationFrame(frameId)
   }, [current, paused])
 
-  const hero = heroes[current] || DEFAULT_HEROES[0]
+  const hero = heroes[current] || heroes[0] || DEFAULT_HEROES[0]
   const primaryNav = hero.ctaNav || "shop"
   const secondaryNav = hero.ctaSecondaryNav || "shop"
   const accent = hero.accent || "#2E8B34"
@@ -187,7 +220,7 @@ export default function HeroCarousel({ onNavigate, slides: previewSlides = null,
         {heroes.map((slide, index) => (
           <div
             key={slide.id}
-            className={`hero-story__image absolute inset-0 ${index === current ? "is-current" : ""}`}
+            className={`hero-story__image absolute inset-0 ${index === current && isLoaded(slide) ? "is-current" : ""}`}
             style={{ backgroundImage: `url(${slide.image})` }}
             role="img"
             aria-label={index === current ? slide.headline?.replace("\n", " ") : undefined}
@@ -197,6 +230,8 @@ export default function HeroCarousel({ onNavigate, slides: previewSlides = null,
 
       <div className="hero-story__wash absolute inset-0 z-10" />
       <div className="hero-story__grain absolute inset-0 z-10 pointer-events-none" />
+      <div aria-hidden="true"
+        className={`hero-story__skeleton absolute inset-0 z-[11] pointer-events-none ${isLoaded(heroes[current]) ? "is-done" : ""}`} />
 
       <div className="relative z-20 flex min-h-[600px] h-[clamp(600px,calc(100svh-4rem),820px)] flex-col px-5 sm:px-8 lg:px-12 xl:px-16">
         <header className="hero-story__masthead flex items-center justify-between gap-5 border-b border-white/20 py-4 sm:py-5 text-white">
@@ -317,6 +352,16 @@ export default function HeroCarousel({ onNavigate, slides: previewSlides = null,
           transition: opacity .9s ease, transform 7s cubic-bezier(.2,.65,.25,1);
         }
         .hero-story__image.is-current { opacity: 1; transform: scale(1); }
+        @keyframes heroShimmer { 0% { background-position: 150% 0; } 100% { background-position: -50% 0; } }
+        .hero-story__skeleton {
+          background-color: rgba(214,232,221,.08);
+          background-image: linear-gradient(100deg, rgba(255,255,255,0) 38%, rgba(255,255,255,.2) 50%, rgba(255,255,255,0) 62%);
+          background-size: 200% 100%;
+          background-repeat: no-repeat;
+          animation: heroShimmer 1.6s ease-in-out infinite;
+          transition: opacity .4s ease, visibility 0s linear 0s;
+        }
+        .hero-story__skeleton.is-done { opacity: 0; visibility: hidden; transition: opacity .4s ease, visibility 0s linear .4s; }
         .hero-story__wash {
           background:
             linear-gradient(90deg, rgba(4,16,10,.88) 0%, rgba(4,16,10,.67) 39%, rgba(4,16,10,.18) 72%, rgba(4,16,10,.32) 100%),
@@ -406,6 +451,7 @@ export default function HeroCarousel({ onNavigate, slides: previewSlides = null,
         }
         @media (prefers-reduced-motion: reduce) {
           .hero-story__image, .hero-story__copy, .hero-story__chapter::after { animation: none; transition: none; }
+          .hero-story__skeleton { animation: none; transition: none; }
         }
       `}</style>
     </section>

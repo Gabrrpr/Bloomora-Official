@@ -9,6 +9,7 @@ import moveItLogo from "../../assets/shipping/Move-It-Logo_Red-Dirty.webp"
 import lalamoveLogo from "../../assets/shipping/Lalamove-Logo.webp"
 import grabExpressLogo from "../../assets/shipping/grabexpress.webp"
 import lbcLogo from "../../assets/shipping/493-4939965_lbc-express-logo-png-removebg-preview.webp"
+import estingsMark from "../../assets/EstingsLogo.svg"
 import jtExpressLogo from "../../assets/shipping/JT-Express-Logo.webp"
 import OrderingFulfillmentModal from "../../components/OrderingFulfillmentModal.jsx"
 import { getTopNavigationInset } from "../../utils/modalViewport.js"
@@ -24,7 +25,7 @@ const PICKUP_BRANCHES = {
     hours: "Mon-Sat, 9:00 AM-9:00 PM",
   },
   Pampanga: {
-    label: "Pampanga Branch",
+    label: "San Fernando, Pampanga Branch",
     address: "McArthur Hi-way, Dolores, San Fernando, Pampanga",
     hours: "Mon-Sat, 7:30 AM-5:00 PM",
   },
@@ -36,6 +37,7 @@ const DEFAULT_DELIVERY_PINS = {
 }
 
 const SHIPPING_METHOD_LOGOS = {
+  standard: estingsMark,
   move_it: moveItLogo,
   lalamove: lalamoveLogo,
   grabexpress: grabExpressLogo,
@@ -133,13 +135,15 @@ const getFriendlyCheckoutError = error => {
 
 export default function Checkout({ onNavigate }) {
   const { user } = useAuth()
-  const { branch: activeBranch } = useBranch()
+  const { branch: activeBranch, setBranch: setStoreBranch } = useBranch()
   const [cartItems, setCartItems] = useState([])
   const deliveryTime = "Anytime"
   const paymentMethod = "ewallet";
   const [fulfillmentMethod, setFulfillmentMethod] = useState("delivery");
+  // Which branch the customer will collect from (defaults to the store their cart is from).
+  const [pickupChoice, setPickupChoice] = useState(null);
   const [deliverySettings, setDeliverySettings] = useState({ delivery_fee: 100, minimum_order: 0, same_day_cutoff: "14:00" });
-  const [shippingMethods, setShippingMethods] = useState([]);
+  const [, setShippingMethods] = useState([]);
   const [selectedShippingMethodId, setSelectedShippingMethodId] = useState(STANDARD_DELIVERY_ID);
   const [voucher, setVoucher] = useState("")
   const [appliedVoucher, setAppliedVoucher] = useState(null)
@@ -422,8 +426,10 @@ export default function Checkout({ onNavigate }) {
   const pickupAddressSource = selectedAddress
     ? formatAddress(selectedAddress)
     : (customer?.address || user?.address || "")
-  const pickupBranchName = provinceToBranch(selectedAddress?.province || pickupAddressSource) || selectedStoreBranch
+  const pickupBranchName = (pickupChoice && PICKUP_BRANCHES[pickupChoice]) ? pickupChoice : (PICKUP_BRANCHES[selectedStoreBranch] ? selectedStoreBranch : "Manila")
   const pickupBranch = PICKUP_BRANCHES[pickupBranchName] || PICKUP_BRANCHES.Manila;
+  // Picking up from the other branch needs the cart to come from that store too.
+  const pickupBranchMismatch = fulfillmentMethod === "pickup" && pickupBranchName !== selectedStoreBranch
   const selectedAddressText = selectedAddress
     ? formatAddress(selectedAddress)
     : (customer?.address || user?.address || "")
@@ -451,14 +457,16 @@ export default function Checkout({ onNavigate }) {
     code: "standard",
     courier_name: "Esting's Delivery",
     delivery_type: "In-house standard delivery",
-    description: "Handled directly by Esting's delivery riders.",
-    service_area: "pampanga",
+    description: "Delivered by our own team in Metro Manila and Pampanga.",
+    service_area: "nationwide",
     base_rate: Number(deliverySettings.delivery_fee || 0),
     supports_live_booking: false,
   }), [deliverySettings.delivery_fee])
+  // Only Esting's own delivery is offered now; outside couriers (Lalamove,
+  // Grab Express, LBC, Move It) stay configurable in the admin but are hidden here.
   const deliveryMethods = useMemo(
-    () => [standardDeliveryMethod, ...shippingMethods],
-    [shippingMethods, standardDeliveryMethod]
+    () => [standardDeliveryMethod],
+    [standardDeliveryMethod]
   )
   const availableShippingMethods = useMemo(
     () => deliveryMethods.filter(method => methodSupportsBranch(method, deliveryAddressBranch || selectedStoreBranch)),
@@ -898,6 +906,9 @@ export default function Checkout({ onNavigate }) {
         setError(`Please confirm the delivery pin before using ${selectedShippingMethod.courier_name}.`);
         return;
       }
+    } else if (pickupBranchMismatch) {
+      setError(`Your cart is from our ${selectedStoreBranch} store. Switch to the ${pickupBranchName} store to pick up there, or choose the ${selectedStoreBranch} branch.`);
+      return;
     } else if (!deliveryDetails.phone) {
       setError("Please provide a phone number for pickup.");
       return;
@@ -1183,7 +1194,7 @@ export default function Checkout({ onNavigate }) {
 
               {/* Delivery option */}
               <p className="text-xs font-medium text-gray-500 mb-3">Fulfillment method</p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
+              <div className={`grid grid-cols-1 sm:grid-cols-2 gap-3 ${fulfillmentMethod === "pickup" ? "mb-3" : "mb-5"}`}>
                 {deliveryMethods.map(method => {
                   const isAvailable = methodSupportsBranch(method, deliveryAddressBranch || selectedStoreBranch)
                   const isSelected = fulfillmentMethod === "delivery" && selectedShippingMethodId === method.id
@@ -1221,15 +1232,65 @@ export default function Checkout({ onNavigate }) {
                   onClick={() => { setFulfillmentMethod("pickup") }}
                   className={`border-2 rounded-lg p-3.5 cursor-pointer transition ${fulfillmentMethod === "pickup" ? "border-[#2E8B34] bg-[#F0F7F1]" : "border-gray-200 hover:border-gray-300"}`}
                 >
-                  <div className="flex items-center gap-2 mb-1">
-                    <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${fulfillmentMethod === "pickup" ? "border-[#2E8B34]" : "border-gray-300"}`}>
-                      {fulfillmentMethod === "pickup" && <div className="w-2.5 h-2.5 rounded-full bg-[#2E8B34]" />}
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${fulfillmentMethod === "pickup" ? "border-[#2E8B34]" : "border-gray-300"}`}>
+                        {fulfillmentMethod === "pickup" && <div className="w-2.5 h-2.5 rounded-full bg-[#2E8B34]" />}
+                      </div>
+                      <div className="w-9 h-9 rounded-md border border-gray-100 bg-white flex items-center justify-center flex-shrink-0 text-[#2E8B34]">
+                        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}><path strokeLinecap="round" strokeLinejoin="round" d="M13.5 21v-7.5a.75.75 0 01.75-.75h3a.75.75 0 01.75.75V21m-4.5 0H2.36m11.14 0H18m0 0h3.64m-1.39 0V9.349m-16.5 11.65V9.35m0 0a3.001 3.001 0 003.75-.615A2.993 2.993 0 009.75 9.75c.896 0 1.7-.393 2.25-1.016a2.993 2.993 0 002.25 1.016c.896 0 1.7-.393 2.25-1.016a3.001 3.001 0 003.75.614m-16.5 0a3.004 3.004 0 01-.621-4.72L4.318 3.44A1.5 1.5 0 015.378 3h13.243a1.5 1.5 0 011.06.44l1.19 1.189a3 3 0 01-.621 4.72m-13.5 8.65h3.75a.75.75 0 00.75-.75V13.5a.75.75 0 00-.75-.75H6.75a.75.75 0 00-.75.75v3.75c0 .415.336.75.75.75z" /></svg>
+                      </div>
+                      <span className={`text-sm font-semibold truncate ${fulfillmentMethod === "pickup" ? "text-[#2E8B34]" : "text-gray-700"}`}>Pick up yourself</span>
                     </div>
-                    <span className={`text-sm font-semibold ${fulfillmentMethod === "pickup" ? "text-[#2E8B34]" : "text-gray-700"}`}>Pickup</span>
+                    <span className="text-xs font-bold text-gray-700 flex-shrink-0">Free</span>
                   </div>
-                  <p className="text-[11px] text-gray-500 mt-0.5 leading-relaxed">Collect from {pickupBranch.label}<br />{pickupBranch.hours}</p>
+                  <p className="text-[11px] text-gray-500 mt-0.5 leading-relaxed">At our store<br />Manila or San Fernando, Pampanga</p>
                 </div>
               </div>
+
+              {fulfillmentMethod === "pickup" && (
+                <div className="mb-5">
+                  <p className="text-xs font-medium text-gray-500 mb-2">Pick up at</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {Object.entries(PICKUP_BRANCHES).map(([key, b]) => {
+                      const on = pickupBranchName === key
+                      return (
+                        <button key={key} type="button" onClick={() => setPickupChoice(key)} aria-pressed={on}
+                          className={`text-left border-2 rounded-lg p-3.5 transition ${on ? "border-[#2E8B34] bg-[#F0F7F1]" : "border-gray-200 hover:border-gray-300 bg-white"}`}>
+                          <div className="flex items-center gap-2 mb-1.5 flex-wrap">
+                            <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${on ? "border-[#2E8B34]" : "border-gray-300"}`}>
+                              {on && <div className="w-2 h-2 rounded-full bg-[#2E8B34]" />}
+                            </div>
+                            <span className={`text-sm font-semibold ${on ? "text-[#2E8B34]" : "text-gray-700"}`}>{b.label}</span>
+                            {key === selectedStoreBranch && (
+                              <span className="text-[9.5px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-[#E3F1E5] text-[#0C573E]">Your store</span>
+                            )}
+                          </div>
+                          <p className="flex items-start gap-1.5 text-[12px] text-gray-600 leading-snug">
+                            <svg className="w-3.5 h-3.5 mt-px flex-shrink-0 text-[#2E8B34]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" /></svg>
+                            {b.address}
+                          </p>
+                          <p className="flex items-center gap-1.5 text-[11.5px] text-gray-500 mt-1">
+                            <svg className="w-3.5 h-3.5 flex-shrink-0 text-[#2E8B34]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                            {b.hours}
+                          </p>
+                        </button>
+                      )
+                    })}
+                  </div>
+                  {pickupBranchMismatch && (
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:justify-between mt-3 p-3 rounded-xl bg-amber-50 border border-amber-200">
+                      <p className="text-[11.5px] text-amber-800 leading-relaxed">
+                        Your cart is from our {selectedStoreBranch} store. Stock differs between branches, so switch to the {pickupBranchName} store before picking up there.
+                      </p>
+                      <button type="button" onClick={() => setStoreBranch(pickupBranchName)}
+                        className="flex-shrink-0 text-xs font-bold px-3 py-2 rounded-lg text-white bg-[#2E8B34] hover:bg-[#25722A] transition-colors">
+                        Switch to {pickupBranchName}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Order items */}
               {cartItems.map((item, i) => (
@@ -1360,7 +1421,7 @@ export default function Checkout({ onNavigate }) {
               <div className="flex items-start gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 mt-2">
                 <svg className="w-4 h-4 text-amber-500 mt-0.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
                 <p className="text-[11px] text-amber-800 leading-relaxed">
-                  <strong>Manila delivery notice:</strong> The date selected for {selectedShippingMethod?.courier_name || "your courier"} is a requested schedule, not a guaranteed fixed arrival time. It may change based on courier availability and daily order volume. We will notify you when the final schedule is confirmed.
+                  <strong>Manila delivery notice:</strong> The date you pick is a requested schedule, not a guaranteed arrival time. It may shift with rider availability and daily order volume. We will let you know once the final schedule is confirmed.
                 </p>
               </div>
               )}

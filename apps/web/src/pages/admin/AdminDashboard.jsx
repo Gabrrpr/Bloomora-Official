@@ -27,7 +27,8 @@ import AdminLegal          from "./AdminLegal"
 import AdminMobileFeed     from "./AdminMobileFeed"
 
 import { api } from "../../services/api.js"
-import { GreenCard, StatCard, WhiteCard, ComingSoon, BranchBadge } from "./_adminShared"
+import { chatWsUrl } from "../../config/api.js"
+import { GreenCard, StatCard, WhiteCard, ComingSoon, BranchBadge, ExportCsvButton, PrintButton } from "./_adminShared"
 
 const DG = "#0C573E"
 const G  = "#2E8B34"
@@ -914,6 +915,145 @@ function FlowerLoader({ message = "Loading...", isDark = false }) {
 }
 
 // ─── Dashboard Panel ──────────────────────────────────────────────────────────
+// ─── Deliveries-today reminder (Dashboard home) ─────────────────────────────
+function DeliveriesTodayBanner({ onNavigate, t, isDark }) {
+  const [data, setData] = useState(null)
+  const [hidden, setHidden] = useState(false)
+
+  useEffect(() => {
+    let alive = true
+    const load = () => api.getDeliveriesToday?.()
+      .then(res => {
+        if (!alive || !res) return
+        setData(res)
+        try { setHidden(sessionStorage.getItem("bloomora_deliveries_banner") === res.date) } catch { /* ignore */ }
+      })
+      .catch(() => {})
+    load()
+    const timer = setInterval(load, 5 * 60 * 1000)
+    return () => { alive = false; clearInterval(timer) }
+  }, [])
+
+  if (!data || !data.count || hidden) return null
+
+  const shown = (data.orders || []).slice(0, 3)
+  const more = data.count - shown.length
+  const accent = isDark ? "#38bdf8" : "#0e7490"
+
+  return (
+    <div className="rounded-xl px-4 py-3.5 flex flex-col sm:flex-row sm:items-center gap-3"
+      style={{ backgroundColor: t.cardBg, border: `1px solid ${t.cardBorder}`, borderLeft: `3px solid ${accent}` }}>
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-semibold" style={{ color: t.textPrimary }}>
+          {data.count === 1 ? "1 delivery goes out today" : `${data.count} deliveries go out today`}
+        </p>
+        <p className="text-xs mt-1 leading-relaxed" style={{ color: t.textSecondary }}>
+          {shown.map((o, i) => (
+            <span key={o.id}>
+              {i > 0 && <span style={{ color: t.textMuted }}>{"  /  "}</span>}
+              <span className="font-mono">{o.order_number}</span>
+              {" "}{o.recipient_name || o.customer_name}
+              {o.time_slot && o.time_slot !== "anytime" ? `, ${o.time_slot}` : ""}
+              {o.branch ? ` (${o.branch})` : ""}
+            </span>
+          ))}
+          {more > 0 && <span style={{ color: t.textMuted }}>{`  and ${more} more`}</span>}
+        </p>
+      </div>
+      <div className="flex items-center gap-2 flex-shrink-0">
+        <button type="button" onClick={() => onNavigate("Delivery")}
+          className="px-3.5 py-2 rounded-lg text-xs font-semibold text-white"
+          style={{ backgroundColor: DG }}>
+          Open Delivery
+        </button>
+        <button type="button"
+          onClick={() => { setHidden(true); try { sessionStorage.setItem("bloomora_deliveries_banner", data.date) } catch { /* ignore */ } }}
+          className="px-2.5 py-2 rounded-lg text-xs font-medium"
+          style={{ color: t.textMuted }}>
+          Hide for today
+        </button>
+      </div>
+    </div>
+  )
+}
+
+// ─── Live admin alerts (new orders, urgent chat, delivery reminders) ────────
+const ALERT_TARGETS = {
+  order: "Orders",
+  chat_urgent: "Messages",
+  delivery_reminder: "Delivery",
+}
+
+function alertTarget(type) {
+  return ALERT_TARGETS[String(type || "").toLowerCase()] || null
+}
+
+function playAlertChime(urgent = false) {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext
+    if (!Ctx) return
+    playAlertChime.ctx = playAlertChime.ctx || new Ctx()
+    const ctx = playAlertChime.ctx
+    if (ctx.state === "suspended") ctx.resume()
+    const notes = urgent ? [880, 660, 880, 660] : [660, 990]
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      const start = ctx.currentTime + i * 0.17
+      osc.type = "sine"
+      osc.frequency.value = freq
+      gain.gain.setValueAtTime(0.0001, start)
+      gain.gain.exponentialRampToValueAtTime(0.16, start + 0.02)
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.3)
+      osc.connect(gain).connect(ctx.destination)
+      osc.start(start)
+      osc.stop(start + 0.32)
+    })
+  } catch { /* audio is optional */ }
+}
+
+function AdminAlertStack({ alerts, onOpen, onDismiss, t, isDark }) {
+  if (!alerts.length) return null
+  return createPortal(
+    <div className="fixed z-[90] flex flex-col gap-2" style={{ top: 66, right: 16, width: "min(340px, calc(100vw - 32px))" }}>
+      <style>{`@keyframes adminAlertIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }`}</style>
+      {alerts.map(alert => {
+        const urgent = alert.type === "chat_urgent"
+        const meta = notificationMeta(alert.type)
+        const tone = urgent ? "#dc2626" : meta.tone
+        return (
+          <div key={alert.id} role="status"
+            className="rounded-xl px-3.5 py-3 flex gap-3"
+            style={{
+              backgroundColor: t.cardBg,
+              border: `1px solid ${t.cardBorder}`,
+              borderLeft: `3px solid ${tone}`,
+              boxShadow: isDark ? "0 12px 32px rgba(0,0,0,0.45)" : "0 12px 32px rgba(15,23,42,0.14)",
+              animation: "adminAlertIn .25s ease-out both",
+            }}>
+            <div className="flex-1 min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: tone }}>
+                {urgent ? "Wants to talk now" : meta.label}
+              </p>
+              <p className="text-sm font-semibold mt-0.5" style={{ color: t.textPrimary }}>{alert.title}</p>
+              <p className="text-xs mt-0.5 leading-snug" style={{ color: t.textSecondary }}>{alert.message}</p>
+              <div className="flex items-center gap-3 mt-2">
+                {alertTarget(alert.type) && (
+                  <button type="button" onClick={() => onOpen(alert)} className="text-xs font-semibold" style={{ color: isDark ? "#4ade80" : DG }}>
+                    {urgent ? "Reply now" : `Open ${alertTarget(alert.type)}`}
+                  </button>
+                )}
+                <button type="button" onClick={() => onDismiss(alert.id)} className="text-xs" style={{ color: t.textMuted }}>Dismiss</button>
+              </div>
+            </div>
+          </div>
+        )
+      })}
+    </div>,
+    document.body
+  )
+}
+
 function DashboardPanel({ user, onNavigate }) {
   const { isDark } = useTheme();
   const t = useTokens(isDark);
@@ -1344,24 +1484,12 @@ function DashboardPanel({ user, onNavigate }) {
               <option value="manila">Manila Branch</option>
               <option value="pampanga">Pampanga Branch</option>
             </select>
-            <button onClick={handleCsvExport} title="Export sales, demand forecast, and restock analytics as CSV"
-              className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all shadow-sm"
-              style={{ backgroundColor: t.surfaceBg, color: t.textPrimary, border: `1px solid ${t.cardBorder}` }}>
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 17v-6m4 6V7m4 10v-4M5 19h14M5 5h14" />
-              </svg>
-              Export CSV
-            </button>
-            <button onClick={handlePrint} title="Print or save as PDF"
-              className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-white transition-all shadow-sm"
-              style={{ background: `linear-gradient(135deg, ${DG}, ${G})` }}>
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-              </svg>
-              Export Report
-            </button>
+            <ExportCsvButton onClick={handleCsvExport} title="Export sales, demand forecast, and restock analytics as CSV" />
+            <PrintButton onClick={handlePrint} />
           </div>
         </div>
+
+        <DeliveriesTodayBanner onNavigate={onNavigate} t={t} isDark={isDark} />
 
         <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 ${entered ? "" : "dash-rise"}`} style={{ animationDelay: "0.18s" }}>
           <GreenCard 
@@ -2488,7 +2616,12 @@ function PreviewSitePanel({ onBack }) {
       <p className="text-sm mb-6 max-w-xs" style={{ color: t.textSecondary }}>Open the customer-facing storefront in a new tab.</p>
       <div className="flex items-center gap-3">
         <button type="button"
-          onClick={() => { const url = (import.meta.env.VITE_WEB_URL || "").trim() || "http://localhost:5173"; window.open(url, "_blank", "noopener,noreferrer") }}
+          onClick={() => {
+            // Open the storefront on this same site (works locally and when deployed) in preview
+            // mode, so the admin login doesn't bounce the tab straight back to the dashboard.
+            const base = ((import.meta.env.VITE_WEB_URL || "").trim() || window.location.origin).replace(/\/+$/, "")
+            window.open(`${base}/?preview=true`, "_blank", "noopener,noreferrer")
+          }}
           className="px-5 py-2.5 text-sm font-semibold text-white rounded-lg hover:opacity-90 transition-all flex items-center gap-2"
           style={{ background: `linear-gradient(135deg,${DG},${G})` }}>
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
@@ -2706,6 +2839,105 @@ export default function AdminDashboard({ onNavigate }) {
     loadNotifications()
   }, [loadNotifications])
 
+  // ── Live alerts: poll for new notifications and pop a toast + chime ──
+  const [alerts, setAlerts] = useState([])
+  const seenNotifIds = useRef(null)
+  const alertTimers = useRef({})
+
+  const dismissAlert = useCallback(id => {
+    setAlerts(prev => prev.filter(a => a.id !== id))
+    clearTimeout(alertTimers.current[id])
+    delete alertTimers.current[id]
+  }, [])
+
+  const pollNotifications = useCallback(async () => {
+    try {
+      const [list, count] = await Promise.all([
+        api.getNotifications(),
+        api.getUnreadNotificationCount(),
+      ])
+      const items = Array.isArray(list) ? list : []
+      setNotifications(items)
+      setUnreadCount(typeof count?.unread_count === "number" ? count.unread_count : 0)
+
+      if (!seenNotifIds.current) {
+        // First pass only records what is already there, so old items never pop up.
+        seenNotifIds.current = new Set(items.map(n => n.id))
+        return
+      }
+      const fresh = items.filter(n => !seenNotifIds.current.has(n.id))
+      fresh.forEach(n => seenNotifIds.current.add(n.id))
+      const alertable = fresh.filter(n => !n.is_read && alertTarget(n.type))
+      if (!alertable.length) return
+
+      setAlerts(prev => [...alertable, ...prev.filter(p => !alertable.some(a => a.id === p.id))].slice(0, 4))
+      alertable.forEach(n => {
+        if (n.type !== "chat_urgent") {
+          alertTimers.current[n.id] = setTimeout(() => dismissAlert(n.id), 15000)
+        }
+      })
+      playAlertChime(alertable.some(n => n.type === "chat_urgent"))
+    } catch {
+      // Network hiccups are fine: the next poll catches up.
+    }
+  }, [dismissAlert])
+
+  useEffect(() => {
+    const first = setTimeout(pollNotifications, 1500)
+    const timer = setInterval(pollNotifications, 15000)
+    const onFocus = () => pollNotifications()
+    window.addEventListener("focus", onFocus)
+    return () => {
+      clearTimeout(first)
+      clearInterval(timer)
+      window.removeEventListener("focus", onFocus)
+      Object.values(alertTimers.current).forEach(clearTimeout)
+    }
+  }, [pollNotifications])
+
+  // Urgent "talk to someone now" requests arrive over the chat socket instantly.
+  useEffect(() => {
+    const token = user?.token || localStorage.getItem("access_token")
+    if (!token) return
+    let adminId = user?.id || user?.userId || user?._id
+    if (!adminId) {
+      try {
+        const base64 = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")
+        const payload = JSON.parse(window.atob(base64))
+        adminId = payload.sub || payload.id
+      } catch { return }
+    }
+    if (!adminId) return
+    let socket
+    try { socket = new WebSocket(chatWsUrl(adminId, token)) } catch { return }
+    socket.onmessage = event => {
+      try {
+        const data = JSON.parse(event.data)
+        if (data?.type === "urgent_request") pollNotifications()
+      } catch { /* ignore */ }
+    }
+    return () => { try { socket.close() } catch { /* ignore */ } }
+  }, [user, pollNotifications])
+
+  // Show pending alerts in the browser tab title.
+  useEffect(() => {
+    const base = document.title.replace(/^\(\d+\)\s*/, "")
+    document.title = alerts.length ? `(${alerts.length}) ${base}` : base
+  }, [alerts.length])
+
+  const openAlert = useCallback(async alert => {
+    dismissAlert(alert.id)
+    const panel = alertTarget(alert.type)
+    if (panel) { setActive(panel); setOverlay(null) }
+    if (!alert.is_read) {
+      try {
+        await api.markNotificationRead(alert.id)
+        setNotifications(prev => prev.map(n => n.id === alert.id ? { ...n, is_read: true } : n))
+        setUnreadCount(c => Math.max(0, c - 1))
+      } catch { /* ignore */ }
+    }
+  }, [dismissAlert])
+
   const handleMarkAllNotificationsRead = useCallback(async () => {
     await api.markAllNotificationsRead()
     setNotifications(prev => prev.map(n => ({ ...n, is_read: true })))
@@ -2778,6 +3010,7 @@ export default function AdminDashboard({ onNavigate }) {
 
   return (
     <div className="h-screen flex overflow-hidden" style={{ backgroundColor: t.pageBg }}>
+      <AdminAlertStack alerts={alerts} onOpen={openAlert} onDismiss={dismissAlert} t={t} isDark={isDark} />
 
       {mobileOpen && (
         <div className="fixed inset-0 z-40 lg:hidden" style={{ backgroundColor: t.overlayBg, backdropFilter: "blur(2px)" }}
