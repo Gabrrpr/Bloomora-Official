@@ -1,0 +1,1712 @@
+{
+  "taken_at": "2026-12-12T21:40:32.410845+00:00",
+  "products": [
+    {
+      "id": "e29cad27-db81-4d53-bf28-50a121c0a242",
+      "name": "BQT 1012 \u2013 Blush Serenity",
+      "composition": [
+        {
+          "name": "Pink Ecuador Rose",
+          "quantity": 10,
+          "product_id": "efadb22a-7a48-4614-9c51-10cf8a69bf2e"
+        },
+        {
+          "name": "Chlorophytum",
+          "quantity": 1,
+          "product_id": "95949cc4-a2c3-4399-8c9e-62e474b269dc"
+        },
+        {
+          "name": "Statice Flowers",
+          "quantity": 1,
+          "product_id": "7fcf22b1-fde9-4964-90b6-10337b5c9adc"
+        },
+        {
+          "name": "Pastel Purple Ribbon",
+          "quantity": 1,
+          "product_id": "bf73f91f-55e0-4b0c-8020-efc87523d750"
+        },
+        {
+          "name": "Periwinkle Wrapper",
+          "quantity": 1,
+          "product_id": "d0d88bf4-96d6-4051-8aeb-77c4003a7597"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 48,
+        "stock_manila": 249,
+        "stock_pampanga": 250
+      },
+      "converted_to": {
+        "stock": 79,
+        "stock_manila": 62,
+        "stock_pampanga": 17
+      }
+    },
+    {
+      "id": "24e8bf6d-8ab2-4d2f-90ab-3f98a2651bc8",
+      "name": "BQT 1028 - Amber Glow",
+      "composition": [
+        {
+          "name": "Orange China Rose",
+          "quantity": 12,
+          "product_id": "64e952af-febc-464b-b2f2-4d2bef6a94eb"
+        },
+        {
+          "name": "Statice Flowers",
+          "quantity": 1,
+          "product_id": "7fcf22b1-fde9-4964-90b6-10337b5c9adc"
+        },
+        {
+          "name": "Brown Abaca Wrapper",
+          "quantity": 1,
+          "product_id": "bb4a09c4-9ce3-4fcd-99c1-6f896fc690e9"
+        },
+        {
+          "name": "Silver Ribbon",
+          "quantity": 1,
+          "product_id": "37e863db-8980-4a89-8d3a-169a844517df"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 39,
+        "stock_manila": 249,
+        "stock_pampanga": 250
+      },
+      "converted_to": {
+        "stock": 40,
+        "stock_manila": 20,
+        "stock_pampanga": 20
+      }
+    },
+    {
+      "id": "e0237164-2307-462b-985d-74073bf92fe2",
+      "name": "BOX 1001 \u2013 Azure Elegance",
+      "composition": [
+        {
+          "name": "Light Blue China Rose",
+          "quantity": 9,
+          "product_id": "41b94d44-2021-439f-b16f-d38f9447660c"
+        },
+        {
+          "name": "Silver Ribbon",
+          "quantity": 1,
+          "product_id": "37e863db-8980-4a89-8d3a-169a844517df"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 54,
+        "stock_manila": 250,
+        "stock_pampanga": 249
+      },
+      "converted_to": {
+        "stock": 50,
+        "stock_manila": 26,
+        "stock_pampanga": 24
+      }
+    },
+    {
+      "id": "feb1369e-2191-46f2-901d-bf9e82e7a325",
+      "name": "VAS 1001 \u2013 Scarlet Harmony",
+      "composition": [
+        {
+          "name": "Red China Rose",
+          "quantity": 10,
+          "product_id": "b00b3267-2e00-4b9c-a107-82721495c62a"
+        },
+        {
+          "name": "Baby's Breath - Manila",
+          "quantity": 1,
+          "product_id": "0f83413e-f9f3-4a5a-bd24-b8cadb313afa"
+        },
+        {
+          "name": "Stout Swirled Glass Vase",
+          "quantity": 1,
+          "product_id": "36d3c92b-9566-41ea-92b0-ee9fe10e2246"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 50,
+        "stock_manila": 250,
+        "stock_pampanga": 250
+      },
+      "converted_to": {
+        "stock": 0,
+        "stock_manila": 0,
+        "stock_pampanga": 0
+      }
+    },
+    {
+      "id": "98855f67-1994-418f-9aee-644bef375bc0",
+      "name": "BQT 1009 \u2013 Azure Enigma",
+      "composition": [
+        {
+          "name": "Light Blue China Rose",
+          "quantity": 10,
+          "product_id": "41b94d44-2021-439f-b16f-d38f9447660c"
+        },
+        {
+          "name": "Powder Blue Ribbon",
+          "quantity": 1,
+          "product_id": "9b93e5fd-bff8-45c8-9e0b-b5533ba45ff5"
+        },
+        {
+          "name": "Eucalyptus",
+          "quantity": 1,
+          "product_id": "a3d3a8ec-d13a-44b3-ae42-acbe48f61ecb"
+        },
+        {
+          "name": "Statice Flowers",
+          "quantity": 1,
+          "product_id": "7fcf22b1-fde9-4964-90b6-10337b5c9adc"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 48,
+        "stock_manila": 250,
+        "stock_pampanga": 250
+      },
+      "converted_to": {
+        "stock": 45,
+        "stock_manila": 23,
+        "stock_pampanga": 22
+      }
+    },
+    {
+      "id": "e76da741-a091-4cba-bccc-4e958779f3eb",
+      "name": "BQT 1030 - Yellow Glow",
+      "composition": [
+        {
+          "name": "Yellow China Rose",
+          "quantity": 12,
+          "product_id": "8477b44b-84d5-48f5-b49e-2c93b31c5015"
+        },
+        {
+          "name": "Brown Abaca Wrapper",
+          "quantity": 1,
+          "product_id": "bb4a09c4-9ce3-4fcd-99c1-6f896fc690e9"
+        },
+        {
+          "name": "Mustard Gold Ribbon",
+          "quantity": 1,
+          "product_id": "fe6de59a-d2bd-4a33-b55d-b26473d67496"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 40,
+        "stock_manila": 250,
+        "stock_pampanga": 250
+      },
+      "converted_to": {
+        "stock": 40,
+        "stock_manila": 20,
+        "stock_pampanga": 20
+      }
+    },
+    {
+      "id": "1cf31114-da45-4fe8-be19-1830f071c4d7",
+      "name": "BQT 1004 \u2013 Sunlit Grace",
+      "composition": [
+        {
+          "name": "Yellow Lily",
+          "quantity": 5,
+          "product_id": "70237894-89da-4c20-8678-a373f81a78e0"
+        },
+        {
+          "name": "Yellow Japanese Mums",
+          "quantity": 6,
+          "product_id": "00e6469a-0b89-464c-a9b5-1c2fb21ca97e"
+        },
+        {
+          "name": "Chlorophytum",
+          "quantity": 1,
+          "product_id": "95949cc4-a2c3-4399-8c9e-62e474b269dc"
+        },
+        {
+          "name": "Pastel Pink Wrapper",
+          "quantity": 1,
+          "product_id": "f03a1955-50ce-4886-84f2-d8f81f45bac1"
+        },
+        {
+          "name": "Blush Pink Ribbon",
+          "quantity": 1,
+          "product_id": "4c6fe901-6b07-4ec4-95ed-6ddd3699487d"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 83,
+        "stock_manila": 250,
+        "stock_pampanga": 250
+      },
+      "converted_to": {
+        "stock": 73,
+        "stock_manila": 33,
+        "stock_pampanga": 40
+      }
+    },
+    {
+      "id": "a2f8bc79-b9eb-4a2b-893f-5c10b0ed27cd",
+      "name": "VAS 1000 \u2013 Blush Charm",
+      "composition": [
+        {
+          "name": "Pink China Rose",
+          "quantity": 15,
+          "product_id": "6cb80ac0-f253-4f6f-aea7-cbf4e87ae080"
+        },
+        {
+          "name": "Large Circular White Ceramic Vase",
+          "quantity": 1,
+          "product_id": "2705101a-d335-4908-984b-0ea32050a42a"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 33,
+        "stock_manila": 250,
+        "stock_pampanga": 250
+      },
+      "converted_to": {
+        "stock": 31,
+        "stock_manila": 15,
+        "stock_pampanga": 16
+      }
+    },
+    {
+      "id": "58398a76-18ae-4c77-a2ae-991805cac534",
+      "name": "BQT 1006 \u2013 Spectrum Joy",
+      "composition": [
+        {
+          "name": "Yellow China Rose",
+          "quantity": 3,
+          "product_id": "8477b44b-84d5-48f5-b49e-2c93b31c5015"
+        },
+        {
+          "name": "Pink Carnation",
+          "quantity": 3,
+          "product_id": "fd84ac1a-98e2-48f5-b38a-cd6c2419c718"
+        },
+        {
+          "name": "Orange Gerbera",
+          "quantity": 3,
+          "product_id": "088ae328-5f5b-4535-be46-7a60e481a4c2"
+        },
+        {
+          "name": "Red Ecuador Rose",
+          "quantity": 3,
+          "product_id": "521790f3-d79f-449c-b9b2-332b504e0efe"
+        },
+        {
+          "name": "Baby's Breath",
+          "quantity": 1,
+          "product_id": "3307b30e-2f4b-4f61-86f1-c223ccedf544"
+        },
+        {
+          "name": "Statice Flowers",
+          "quantity": 1,
+          "product_id": "7fcf22b1-fde9-4964-90b6-10337b5c9adc"
+        },
+        {
+          "name": "Brown Abaca Wrapper",
+          "quantity": 1,
+          "product_id": "bb4a09c4-9ce3-4fcd-99c1-6f896fc690e9"
+        },
+        {
+          "name": "Salmon Pink Ribbon",
+          "quantity": 1,
+          "product_id": "5906ad7f-a95c-4898-88ad-b3d950c0da0d"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 166,
+        "stock_manila": 250,
+        "stock_pampanga": 250
+      },
+      "converted_to": {
+        "stock": 121,
+        "stock_manila": 50,
+        "stock_pampanga": 71
+      }
+    },
+    {
+      "id": "b1ffb7a4-6a95-4d9f-8e3e-e3b3697bea8d",
+      "name": "BQT 1021 \u2013 Blushing Sunrise",
+      "composition": [
+        {
+          "name": "Kraft Brown Wrapper",
+          "quantity": 1,
+          "product_id": "e4657f2d-ed27-4836-8174-cd44cd037137"
+        },
+        {
+          "name": "Royal Purple Ribbon",
+          "quantity": 1,
+          "product_id": "85be1bb9-ded1-4628-adcb-6f7583e3eab4"
+        },
+        {
+          "name": "Yellow Gerbera",
+          "quantity": 6,
+          "product_id": "da6db382-9512-46e5-822d-d764b4b23390"
+        },
+        {
+          "name": "Pink China Rose",
+          "quantity": 6,
+          "product_id": "6cb80ac0-f253-4f6f-aea7-cbf4e87ae080"
+        },
+        {
+          "name": "Statice Flowers",
+          "quantity": 1,
+          "product_id": "7fcf22b1-fde9-4964-90b6-10337b5c9adc"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 82,
+        "stock_manila": 249,
+        "stock_pampanga": 250
+      },
+      "converted_to": {
+        "stock": 80,
+        "stock_manila": 39,
+        "stock_pampanga": 41
+      }
+    },
+    {
+      "id": "470f8ef5-8b3d-442b-807a-e141dd053b3e",
+      "name": "BQT 1001 \u2013 Rosy Glow",
+      "composition": [
+        {
+          "name": "Yellow Lily",
+          "quantity": 6,
+          "product_id": "70237894-89da-4c20-8678-a373f81a78e0"
+        },
+        {
+          "name": "Pink Ecuador Rose",
+          "quantity": 6,
+          "product_id": "efadb22a-7a48-4614-9c51-10cf8a69bf2e"
+        },
+        {
+          "name": "Pink Gerbera",
+          "quantity": 6,
+          "product_id": "c37042ec-7006-46a1-bfa8-9ba7b5a6a4cc"
+        },
+        {
+          "name": "Blush Pink Ribbon",
+          "quantity": 1,
+          "product_id": "4c6fe901-6b07-4ec4-95ed-6ddd3699487d"
+        },
+        {
+          "name": "Dusty Rose Abaca Wrapper",
+          "quantity": 1,
+          "product_id": "c7384109-9d5b-475d-a6b8-29aa4af7f556"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 74,
+        "stock_manila": 244,
+        "stock_pampanga": 250
+      },
+      "converted_to": {
+        "stock": 56,
+        "stock_manila": 27,
+        "stock_pampanga": 29
+      }
+    },
+    {
+      "id": "f42c10ee-1913-47f1-b26a-38cc1c79d046",
+      "name": "BQT 1005 \u2013 Regal Harmony",
+      "composition": [
+        {
+          "name": "Pink Ecuador Rose",
+          "quantity": 3,
+          "product_id": "efadb22a-7a48-4614-9c51-10cf8a69bf2e"
+        },
+        {
+          "name": "Yellow Gerbera",
+          "quantity": 3,
+          "product_id": "da6db382-9512-46e5-822d-d764b4b23390"
+        },
+        {
+          "name": "White Carnation",
+          "quantity": 3,
+          "product_id": "192a4184-be74-484e-98ed-5a4906caea13"
+        },
+        {
+          "name": "Red China Rose",
+          "quantity": 3,
+          "product_id": "b00b3267-2e00-4b9c-a107-82721495c62a"
+        },
+        {
+          "name": "Eucalyptus",
+          "quantity": 1,
+          "product_id": "a3d3a8ec-d13a-44b3-ae42-acbe48f61ecb"
+        },
+        {
+          "name": "Chlorophytum",
+          "quantity": 1,
+          "product_id": "95949cc4-a2c3-4399-8c9e-62e474b269dc"
+        },
+        {
+          "name": "Magenta Wrapper",
+          "quantity": 1,
+          "product_id": "721b0b90-7f93-4b31-87d6-d956be1aea0d"
+        },
+        {
+          "name": "Royal Purple Ribbon",
+          "quantity": 1,
+          "product_id": "85be1bb9-ded1-4628-adcb-6f7583e3eab4"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 165,
+        "stock_manila": 250,
+        "stock_pampanga": 250
+      },
+      "converted_to": {
+        "stock": 141,
+        "stock_manila": 83,
+        "stock_pampanga": 58
+      }
+    },
+    {
+      "id": "0339cc0b-e8f6-47b0-afc5-78c2259dcab9",
+      "name": "BQT 1003 \u2013 Festival Charm",
+      "composition": [
+        {
+          "name": "Purple Carnation",
+          "quantity": 3,
+          "product_id": "db807903-b115-4b04-962a-88a5ca61f62b"
+        },
+        {
+          "name": "Orange Gerbera",
+          "quantity": 3,
+          "product_id": "088ae328-5f5b-4535-be46-7a60e481a4c2"
+        },
+        {
+          "name": "Yellow China Rose",
+          "quantity": 3,
+          "product_id": "8477b44b-84d5-48f5-b49e-2c93b31c5015"
+        },
+        {
+          "name": "Baby's Breath",
+          "quantity": 1,
+          "product_id": "3307b30e-2f4b-4f61-86f1-c223ccedf544"
+        },
+        {
+          "name": "Green Carnation",
+          "quantity": 3,
+          "product_id": "39e0a0b4-b282-4484-990d-d84a4832bb11"
+        },
+        {
+          "name": "Statice Flowers",
+          "quantity": 1,
+          "product_id": "7fcf22b1-fde9-4964-90b6-10337b5c9adc"
+        },
+        {
+          "name": "Fuchsia Abaca Wrapper",
+          "quantity": 1,
+          "product_id": "a0048999-91d7-45a9-8029-8c8a9a13c0aa"
+        },
+        {
+          "name": "Salmon Pink Ribbon",
+          "quantity": 1,
+          "product_id": "5906ad7f-a95c-4898-88ad-b3d950c0da0d"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 166,
+        "stock_manila": 250,
+        "stock_pampanga": 250
+      },
+      "converted_to": {
+        "stock": 164,
+        "stock_manila": 81,
+        "stock_pampanga": 83
+      }
+    },
+    {
+      "id": "8d69705c-5de8-46b8-a46b-b638e939b7f3",
+      "name": "BQT 1010 \u2013 Amber Flame",
+      "composition": [
+        {
+          "name": "Golden Yellow Wrapper",
+          "quantity": 1,
+          "product_id": "31fb5e17-d40d-4bf2-8c0d-20a718333045"
+        },
+        {
+          "name": "Mustard Gold Ribbon",
+          "quantity": 1,
+          "product_id": "fe6de59a-d2bd-4a33-b55d-b26473d67496"
+        },
+        {
+          "name": "Baby's Breath",
+          "quantity": 1,
+          "product_id": "3307b30e-2f4b-4f61-86f1-c223ccedf544"
+        },
+        {
+          "name": "Chlorophytum",
+          "quantity": 1,
+          "product_id": "95949cc4-a2c3-4399-8c9e-62e474b269dc"
+        },
+        {
+          "name": "Orange China Rose",
+          "quantity": 12,
+          "product_id": "64e952af-febc-464b-b2f2-4d2bef6a94eb"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 41,
+        "stock_manila": 250,
+        "stock_pampanga": 250
+      },
+      "converted_to": {
+        "stock": 40,
+        "stock_manila": 20,
+        "stock_pampanga": 20
+      }
+    },
+    {
+      "id": "651a274e-8bba-4104-a910-f9e45edd8422",
+      "name": "BOX 1003 \u2013 Violet Treasure",
+      "composition": [
+        {
+          "name": "Red China Rose",
+          "quantity": 9,
+          "product_id": "b00b3267-2e00-4b9c-a107-82721495c62a"
+        },
+        {
+          "name": "Red Ribbon",
+          "quantity": 1,
+          "product_id": "8e704868-3ee8-4f74-ad46-afc79505695f"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 54,
+        "stock_manila": 249,
+        "stock_pampanga": 250
+      },
+      "converted_to": {
+        "stock": 52,
+        "stock_manila": 27,
+        "stock_pampanga": 25
+      }
+    },
+    {
+      "id": "79178625-214c-467e-be8c-3f99878f7330",
+      "name": "VAS 1002 \u2013 Orchid Serenity",
+      "composition": [
+        {
+          "name": "Large Black and Gold Ceramic Vase",
+          "quantity": 1,
+          "product_id": "7d18b728-2833-490c-9c30-7fd13d53e539"
+        },
+        {
+          "name": "Crushed Gravel",
+          "quantity": 1,
+          "product_id": "6823c831-ee60-47e1-bcf1-c0c5a37ba5cc"
+        },
+        {
+          "name": "Orchid",
+          "quantity": 3,
+          "product_id": "1c7a17cf-c79a-47ed-acb5-4e42c259a916"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 166,
+        "stock_manila": 250,
+        "stock_pampanga": 250
+      },
+      "converted_to": {
+        "stock": 178,
+        "stock_manila": 95,
+        "stock_pampanga": 83
+      }
+    },
+    {
+      "id": "e6d0f24c-8946-4c33-9d26-5ea13d8ea2ad",
+      "name": "BQT 1007 \u2013 Golden Radiance",
+      "composition": [
+        {
+          "name": "Royal Purple Ribbon",
+          "quantity": 1,
+          "product_id": "85be1bb9-ded1-4628-adcb-6f7583e3eab4"
+        },
+        {
+          "name": "Sky Blue Wrapper",
+          "quantity": 1,
+          "product_id": "ae42ddf1-72af-46f7-9ae9-4c5f19ff8e8c"
+        },
+        {
+          "name": "Sunflower",
+          "quantity": 6,
+          "product_id": "31c85186-6404-4684-9224-fe14fe0c11ab"
+        },
+        {
+          "name": "Eucalyptus",
+          "quantity": 1,
+          "product_id": "a3d3a8ec-d13a-44b3-ae42-acbe48f61ecb"
+        },
+        {
+          "name": "Chlorophytum",
+          "quantity": 1,
+          "product_id": "95949cc4-a2c3-4399-8c9e-62e474b269dc"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 90,
+        "stock_manila": 250,
+        "stock_pampanga": 249
+      },
+      "converted_to": {
+        "stock": 86,
+        "stock_manila": 48,
+        "stock_pampanga": 38
+      }
+    },
+    {
+      "id": "cbc955a3-0b2b-4fb4-9920-a15a9f59a452",
+      "name": "BQT 1016 \u2013 Crimson Radiance",
+      "composition": [
+        {
+          "name": "Red China Rose",
+          "quantity": 12,
+          "product_id": "b00b3267-2e00-4b9c-a107-82721495c62a"
+        },
+        {
+          "name": "Baby's Breath",
+          "quantity": 1,
+          "product_id": "3307b30e-2f4b-4f61-86f1-c223ccedf544"
+        },
+        {
+          "name": "Hot Pink Wrapper",
+          "quantity": 1,
+          "product_id": "f8b0900b-ac8e-4709-9ae3-e599c1e69763"
+        },
+        {
+          "name": "Salmon Pink Ribbon",
+          "quantity": 1,
+          "product_id": "5906ad7f-a95c-4898-88ad-b3d950c0da0d"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 39,
+        "stock_manila": 249,
+        "stock_pampanga": 249
+      },
+      "converted_to": {
+        "stock": 38,
+        "stock_manila": 20,
+        "stock_pampanga": 18
+      }
+    },
+    {
+      "id": "1ac70b20-010f-4954-af47-73102ed8c3c4",
+      "name": "BQT 1008 \u2013 Tulip Symphony",
+      "composition": [
+        {
+          "name": "Pink Tulip",
+          "quantity": 4,
+          "product_id": "5827016e-f6e6-4e9a-8ed3-2a4952730ad6"
+        },
+        {
+          "name": "Red Tulip",
+          "quantity": 4,
+          "product_id": "e6bfcce7-bc3d-4c05-af4a-87bbe0ddf64f"
+        },
+        {
+          "name": "Orange Tulip",
+          "quantity": 4,
+          "product_id": "0d1ddbb0-13cd-4744-aa04-0fe11777d690"
+        },
+        {
+          "name": "Baby's Breath",
+          "quantity": 1,
+          "product_id": "3307b30e-2f4b-4f61-86f1-c223ccedf544"
+        },
+        {
+          "name": "Golden Yellow Wrapper",
+          "quantity": 1,
+          "product_id": "31fb5e17-d40d-4bf2-8c0d-20a718333045"
+        },
+        {
+          "name": "Mustard Gold Ribbon",
+          "quantity": 1,
+          "product_id": "fe6de59a-d2bd-4a33-b55d-b26473d67496"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 124,
+        "stock_manila": 250,
+        "stock_pampanga": 250
+      },
+      "converted_to": {
+        "stock": 122,
+        "stock_manila": 62,
+        "stock_pampanga": 60
+      }
+    },
+    {
+      "id": "e0bb69b9-b916-4539-92ba-4680f2ad5209",
+      "name": "BQT 1013 \u2013 Harmony Bloom",
+      "composition": [
+        {
+          "name": "Pink Ecuador Rose",
+          "quantity": 6,
+          "product_id": "efadb22a-7a48-4614-9c51-10cf8a69bf2e"
+        },
+        {
+          "name": "White Lily",
+          "quantity": 4,
+          "product_id": "215dd897-3e1a-4cb3-9cbc-808651b03464"
+        },
+        {
+          "name": "Baby's Breath",
+          "quantity": 1,
+          "product_id": "3307b30e-2f4b-4f61-86f1-c223ccedf544"
+        },
+        {
+          "name": "Eucalyptus",
+          "quantity": 1,
+          "product_id": "a3d3a8ec-d13a-44b3-ae42-acbe48f61ecb"
+        },
+        {
+          "name": "Blush Pink Ribbon",
+          "quantity": 1,
+          "product_id": "4c6fe901-6b07-4ec4-95ed-6ddd3699487d"
+        },
+        {
+          "name": "Dusty Rose Abaca Wrapper",
+          "quantity": 1,
+          "product_id": "c7384109-9d5b-475d-a6b8-29aa4af7f556"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 83,
+        "stock_manila": 250,
+        "stock_pampanga": 250
+      },
+      "converted_to": {
+        "stock": 91,
+        "stock_manila": 62,
+        "stock_pampanga": 29
+      }
+    },
+    {
+      "id": "70d8eb7b-4b11-4418-897b-596f872109eb",
+      "name": "BQT 1014 \u2013 Velvet Charm",
+      "composition": [
+        {
+          "name": "Red Ecuador Rose",
+          "quantity": 12,
+          "product_id": "521790f3-d79f-449c-b9b2-332b504e0efe"
+        },
+        {
+          "name": "Baby's Breath",
+          "quantity": 1,
+          "product_id": "3307b30e-2f4b-4f61-86f1-c223ccedf544"
+        },
+        {
+          "name": "Chlorophytum",
+          "quantity": 1,
+          "product_id": "95949cc4-a2c3-4399-8c9e-62e474b269dc"
+        },
+        {
+          "name": "Royal Purple Ribbon",
+          "quantity": 1,
+          "product_id": "85be1bb9-ded1-4628-adcb-6f7583e3eab4"
+        },
+        {
+          "name": "Deep Violet Abaca Wrapper",
+          "quantity": 1,
+          "product_id": "8273139b-3be4-4735-9498-44706b2e1cf9"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 41,
+        "stock_manila": 250,
+        "stock_pampanga": 250
+      },
+      "converted_to": {
+        "stock": 29,
+        "stock_manila": 12,
+        "stock_pampanga": 17
+      }
+    },
+    {
+      "id": "b3acbcad-051c-4cca-aa5b-95f4c7c900d9",
+      "name": "BQT 1017 \u2013 Sunlit Harmony",
+      "composition": [
+        {
+          "name": "Yellow Gerbera",
+          "quantity": 6,
+          "product_id": "da6db382-9512-46e5-822d-d764b4b23390"
+        },
+        {
+          "name": "Pink China Rose",
+          "quantity": 6,
+          "product_id": "6cb80ac0-f253-4f6f-aea7-cbf4e87ae080"
+        },
+        {
+          "name": "Statice Flowers",
+          "quantity": 1,
+          "product_id": "7fcf22b1-fde9-4964-90b6-10337b5c9adc"
+        },
+        {
+          "name": "Blush Pink Ribbon",
+          "quantity": 1,
+          "product_id": "4c6fe901-6b07-4ec4-95ed-6ddd3699487d"
+        },
+        {
+          "name": "Dusty Rose Abaca Wrapper",
+          "quantity": 1,
+          "product_id": "c7384109-9d5b-475d-a6b8-29aa4af7f556"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 83,
+        "stock_manila": 250,
+        "stock_pampanga": 250
+      },
+      "converted_to": {
+        "stock": 80,
+        "stock_manila": 39,
+        "stock_pampanga": 41
+      }
+    },
+    {
+      "id": "7b961d33-42a6-441e-8563-a568ef9ef91c",
+      "name": "BQT 1011 \u2013 Golden Elegance",
+      "composition": [
+        {
+          "name": "Yellow China Rose",
+          "quantity": 12,
+          "product_id": "8477b44b-84d5-48f5-b49e-2c93b31c5015"
+        },
+        {
+          "name": "Periwinkle Wrapper",
+          "quantity": 1,
+          "product_id": "d0d88bf4-96d6-4051-8aeb-77c4003a7597"
+        },
+        {
+          "name": "Eucalyptus",
+          "quantity": 1,
+          "product_id": "a3d3a8ec-d13a-44b3-ae42-acbe48f61ecb"
+        },
+        {
+          "name": "Baby's Breath",
+          "quantity": 1,
+          "product_id": "3307b30e-2f4b-4f61-86f1-c223ccedf544"
+        },
+        {
+          "name": "Royal Purple Ribbon",
+          "quantity": 1,
+          "product_id": "85be1bb9-ded1-4628-adcb-6f7583e3eab4"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 36,
+        "stock_manila": 245,
+        "stock_pampanga": 250
+      },
+      "converted_to": {
+        "stock": 40,
+        "stock_manila": 20,
+        "stock_pampanga": 20
+      }
+    },
+    {
+      "id": "127a73f7-de43-4c5c-a06e-ef915bd6da0a",
+      "name": "BQT 1018 \u2013 Fiery Melody",
+      "composition": [
+        {
+          "name": "Red Ecuador Rose",
+          "quantity": 4,
+          "product_id": "521790f3-d79f-449c-b9b2-332b504e0efe"
+        },
+        {
+          "name": "Orange Gerbera",
+          "quantity": 4,
+          "product_id": "088ae328-5f5b-4535-be46-7a60e481a4c2"
+        },
+        {
+          "name": "Yellow Lily",
+          "quantity": 1,
+          "product_id": "70237894-89da-4c20-8678-a373f81a78e0"
+        },
+        {
+          "name": "Eucalyptus",
+          "quantity": 1,
+          "product_id": "a3d3a8ec-d13a-44b3-ae42-acbe48f61ecb"
+        },
+        {
+          "name": "Brown Abaca Wrapper",
+          "quantity": 1,
+          "product_id": "bb4a09c4-9ce3-4fcd-99c1-6f896fc690e9"
+        },
+        {
+          "name": "Champagne Gold Ribbon",
+          "quantity": 1,
+          "product_id": "3aa54e4b-b8e8-4949-b2f0-342c040e14c1"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 125,
+        "stock_manila": 250,
+        "stock_pampanga": 250
+      },
+      "converted_to": {
+        "stock": 90,
+        "stock_manila": 37,
+        "stock_pampanga": 53
+      }
+    },
+    {
+      "id": "38b619f4-840e-4259-b95d-06467ab4776c",
+      "name": "BQT 1022 \u2013 Golden Flame",
+      "composition": [
+        {
+          "name": "Red China Rose",
+          "quantity": 4,
+          "product_id": "b00b3267-2e00-4b9c-a107-82721495c62a"
+        },
+        {
+          "name": "Orange Gerbera",
+          "quantity": 4,
+          "product_id": "088ae328-5f5b-4535-be46-7a60e481a4c2"
+        },
+        {
+          "name": "Yellow Lily",
+          "quantity": 4,
+          "product_id": "70237894-89da-4c20-8678-a373f81a78e0"
+        },
+        {
+          "name": "Eucalyptus",
+          "quantity": 1,
+          "product_id": "a3d3a8ec-d13a-44b3-ae42-acbe48f61ecb"
+        },
+        {
+          "name": "Kraft Brown Wrapper",
+          "quantity": 1,
+          "product_id": "e4657f2d-ed27-4836-8174-cd44cd037137"
+        },
+        {
+          "name": "Blush Pink Ribbon",
+          "quantity": 1,
+          "product_id": "4c6fe901-6b07-4ec4-95ed-6ddd3699487d"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 125,
+        "stock_manila": 250,
+        "stock_pampanga": 250
+      },
+      "converted_to": {
+        "stock": 91,
+        "stock_manila": 41,
+        "stock_pampanga": 50
+      }
+    },
+    {
+      "id": "f0e00f82-871b-49d7-8021-3612b545f55d",
+      "name": "BQT 1024 \u2013 Graceful Dawn",
+      "composition": [
+        {
+          "name": "Brown Abaca Wrapper",
+          "quantity": 1,
+          "product_id": "bb4a09c4-9ce3-4fcd-99c1-6f896fc690e9"
+        },
+        {
+          "name": "Blush Pink Ribbon",
+          "quantity": 1,
+          "product_id": "4c6fe901-6b07-4ec4-95ed-6ddd3699487d"
+        },
+        {
+          "name": "White Lily",
+          "quantity": 4,
+          "product_id": "215dd897-3e1a-4cb3-9cbc-808651b03464"
+        },
+        {
+          "name": "Red China Rose",
+          "quantity": 4,
+          "product_id": "b00b3267-2e00-4b9c-a107-82721495c62a"
+        },
+        {
+          "name": "Yellow Gerbera",
+          "quantity": 4,
+          "product_id": "da6db382-9512-46e5-822d-d764b4b23390"
+        },
+        {
+          "name": "Eucalyptus",
+          "quantity": 1,
+          "product_id": "a3d3a8ec-d13a-44b3-ae42-acbe48f61ecb"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 125,
+        "stock_manila": 250,
+        "stock_pampanga": 250
+      },
+      "converted_to": {
+        "stock": 118,
+        "stock_manila": 62,
+        "stock_pampanga": 56
+      }
+    },
+    {
+      "id": "f654bd2e-9318-4a1d-9308-a7f6af14909c",
+      "name": "BQT 1020 \u2013 Scarlet Bloom",
+      "composition": [
+        {
+          "name": "Orange Gerbera",
+          "quantity": 6,
+          "product_id": "088ae328-5f5b-4535-be46-7a60e481a4c2"
+        },
+        {
+          "name": "Pink Gerbera",
+          "quantity": 6,
+          "product_id": "c37042ec-7006-46a1-bfa8-9ba7b5a6a4cc"
+        },
+        {
+          "name": "Baby's Breath",
+          "quantity": 1,
+          "product_id": "3307b30e-2f4b-4f61-86f1-c223ccedf544"
+        },
+        {
+          "name": "Blush Pink Ribbon",
+          "quantity": 1,
+          "product_id": "4c6fe901-6b07-4ec4-95ed-6ddd3699487d"
+        },
+        {
+          "name": "Dusty Rose Abaca Wrapper",
+          "quantity": 1,
+          "product_id": "c7384109-9d5b-475d-a6b8-29aa4af7f556"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 82,
+        "stock_manila": 250,
+        "stock_pampanga": 250
+      },
+      "converted_to": {
+        "stock": 60,
+        "stock_manila": 27,
+        "stock_pampanga": 33
+      }
+    },
+    {
+      "id": "40d5580e-ba23-4293-b4ef-471d3c86f107",
+      "name": "BQT 1023 \u2013 Radiant Symphony",
+      "composition": [
+        {
+          "name": "White Lily",
+          "quantity": 4,
+          "product_id": "215dd897-3e1a-4cb3-9cbc-808651b03464"
+        },
+        {
+          "name": "Yellow Gerbera",
+          "quantity": 4,
+          "product_id": "da6db382-9512-46e5-822d-d764b4b23390"
+        },
+        {
+          "name": "Red China Rose",
+          "quantity": 4,
+          "product_id": "b00b3267-2e00-4b9c-a107-82721495c62a"
+        },
+        {
+          "name": "Baby's Breath",
+          "quantity": 1,
+          "product_id": "3307b30e-2f4b-4f61-86f1-c223ccedf544"
+        },
+        {
+          "name": "Blush Pink Ribbon",
+          "quantity": 1,
+          "product_id": "4c6fe901-6b07-4ec4-95ed-6ddd3699487d"
+        },
+        {
+          "name": "Dusty Rose Abaca Wrapper",
+          "quantity": 1,
+          "product_id": "c7384109-9d5b-475d-a6b8-29aa4af7f556"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 123,
+        "stock_manila": 249,
+        "stock_pampanga": 249
+      },
+      "converted_to": {
+        "stock": 118,
+        "stock_manila": 62,
+        "stock_pampanga": 56
+      }
+    },
+    {
+      "id": "2ab7ef09-3723-4e6a-9a36-4b51b9137c65",
+      "name": "BOX 1004 \u2013 Bloom Cascade",
+      "composition": [
+        {
+          "name": "Pink Tulip",
+          "quantity": 12,
+          "product_id": "5827016e-f6e6-4e9a-8ed3-2a4952730ad6"
+        },
+        {
+          "name": "Blush Pink Ribbon",
+          "quantity": 1,
+          "product_id": "4c6fe901-6b07-4ec4-95ed-6ddd3699487d"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 40,
+        "stock_manila": 249,
+        "stock_pampanga": 250
+      },
+      "converted_to": {
+        "stock": 40,
+        "stock_manila": 20,
+        "stock_pampanga": 20
+      }
+    },
+    {
+      "id": "462a3439-1a66-4ea3-a6da-b0838570e169",
+      "name": "BQT 1000 \u2013 Scarlet Promise",
+      "composition": [
+        {
+          "name": "Red Ecuador Rose",
+          "quantity": 12,
+          "product_id": "521790f3-d79f-449c-b9b2-332b504e0efe"
+        },
+        {
+          "name": "Silver Ribbon",
+          "quantity": 1,
+          "product_id": "37e863db-8980-4a89-8d3a-169a844517df"
+        },
+        {
+          "name": "Baby's Breath",
+          "quantity": 1,
+          "product_id": "3307b30e-2f4b-4f61-86f1-c223ccedf544"
+        },
+        {
+          "name": "Eucalyptus",
+          "quantity": 1,
+          "product_id": "a3d3a8ec-d13a-44b3-ae42-acbe48f61ecb"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 39,
+        "stock_manila": 248,
+        "stock_pampanga": 248
+      },
+      "converted_to": {
+        "stock": 29,
+        "stock_manila": 12,
+        "stock_pampanga": 17
+      }
+    },
+    {
+      "id": "c950d1de-d3f5-43ce-9456-7551fe58abe5",
+      "name": "BOX 1000 \u2013 Blush Keepsake",
+      "composition": [
+        {
+          "name": "Pink China Rose",
+          "quantity": 1,
+          "product_id": "6cb80ac0-f253-4f6f-aea7-cbf4e87ae080"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 500,
+        "stock_manila": 250,
+        "stock_pampanga": 250
+      },
+      "converted_to": {
+        "stock": 488,
+        "stock_manila": 238,
+        "stock_pampanga": 250
+      }
+    },
+    {
+      "id": "ff05023b-ce4c-4880-a1a0-58a07f6f216b",
+      "name": "BQT 1026 \u2013 Rosy Blush",
+      "composition": [
+        {
+          "name": "Pink Tulip",
+          "quantity": 12,
+          "product_id": "5827016e-f6e6-4e9a-8ed3-2a4952730ad6"
+        },
+        {
+          "name": "Baby's Breath",
+          "quantity": 1,
+          "product_id": "3307b30e-2f4b-4f61-86f1-c223ccedf544"
+        },
+        {
+          "name": "Blush Pink Ribbon",
+          "quantity": 1,
+          "product_id": "4c6fe901-6b07-4ec4-95ed-6ddd3699487d"
+        },
+        {
+          "name": "Hot Pink Wrapper",
+          "quantity": 1,
+          "product_id": "f8b0900b-ac8e-4709-9ae3-e599c1e69763"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 40,
+        "stock_manila": 250,
+        "stock_pampanga": 249
+      },
+      "converted_to": {
+        "stock": 40,
+        "stock_manila": 20,
+        "stock_pampanga": 20
+      }
+    },
+    {
+      "id": "10f3e28c-2352-4002-808a-1f9d78fbefa2",
+      "name": "BQT 1002 \u2013 Sunset Melody",
+      "composition": [
+        {
+          "name": "Yellow China Rose",
+          "quantity": 4,
+          "product_id": "8477b44b-84d5-48f5-b49e-2c93b31c5015"
+        },
+        {
+          "name": "Pink Carnation",
+          "quantity": 4,
+          "product_id": "fd84ac1a-98e2-48f5-b38a-cd6c2419c718"
+        },
+        {
+          "name": "Orange Gerbera",
+          "quantity": 4,
+          "product_id": "088ae328-5f5b-4535-be46-7a60e481a4c2"
+        },
+        {
+          "name": "Red Ecuador Rose",
+          "quantity": 4,
+          "product_id": "521790f3-d79f-449c-b9b2-332b504e0efe"
+        },
+        {
+          "name": "Green Abaca Wrapper",
+          "quantity": 1,
+          "product_id": "eec999ab-a14e-4907-834f-9e9a07bf3a6c"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 125,
+        "stock_manila": 250,
+        "stock_pampanga": 250
+      },
+      "converted_to": {
+        "stock": 90,
+        "stock_manila": 37,
+        "stock_pampanga": 53
+      }
+    },
+    {
+      "id": "6843d995-8e12-4398-bb14-09f4db830fe2",
+      "name": "BQT 1034 \u2013 Blushing Charm",
+      "composition": [
+        {
+          "name": "Kraft Brown Wrapper",
+          "quantity": 1,
+          "product_id": "e4657f2d-ed27-4836-8174-cd44cd037137"
+        },
+        {
+          "name": "Blush Pink Ribbon",
+          "quantity": 1,
+          "product_id": "4c6fe901-6b07-4ec4-95ed-6ddd3699487d"
+        },
+        {
+          "name": "Pink and White China Rose",
+          "quantity": 12,
+          "product_id": "769d0272-6764-4ffa-88d3-66e5c18c0693"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 39,
+        "stock_manila": 248,
+        "stock_pampanga": 250
+      },
+      "converted_to": {
+        "stock": 39,
+        "stock_manila": 20,
+        "stock_pampanga": 19
+      }
+    },
+    {
+      "id": "66d152ec-209c-4950-bff7-7924b5c59934",
+      "name": "BQT 1015 \u2013 Velvet Desire",
+      "composition": [
+        {
+          "name": "Red China Rose",
+          "quantity": 12,
+          "product_id": "b00b3267-2e00-4b9c-a107-82721495c62a"
+        },
+        {
+          "name": "Baby's Breath",
+          "quantity": 1,
+          "product_id": "3307b30e-2f4b-4f61-86f1-c223ccedf544"
+        },
+        {
+          "name": "Eucalyptus",
+          "quantity": 1,
+          "product_id": "a3d3a8ec-d13a-44b3-ae42-acbe48f61ecb"
+        },
+        {
+          "name": "Crimson Red Abaca Wrapper",
+          "quantity": 1,
+          "product_id": "4d4f5983-6941-4726-8e93-a82c5d8c1dc9"
+        },
+        {
+          "name": "Blush Pink Ribbon",
+          "quantity": 1,
+          "product_id": "4c6fe901-6b07-4ec4-95ed-6ddd3699487d"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 41,
+        "stock_manila": 250,
+        "stock_pampanga": 250
+      },
+      "converted_to": {
+        "stock": 38,
+        "stock_manila": 20,
+        "stock_pampanga": 18
+      }
+    },
+    {
+      "id": "7c9b0ca2-1bf2-4335-824f-229ed03eea94",
+      "name": "BQT 1025 \u2013 Golden Radiance",
+      "composition": [
+        {
+          "name": "Deep Violet Abaca Wrapper",
+          "quantity": 1,
+          "product_id": "8273139b-3be4-4735-9498-44706b2e1cf9"
+        },
+        {
+          "name": "Gold Glitter Ribbon",
+          "quantity": 1,
+          "product_id": "20759bba-78c1-470e-8bdd-59cb12f92241"
+        },
+        {
+          "name": "Sunflower",
+          "quantity": 8,
+          "product_id": "31c85186-6404-4684-9224-fe14fe0c11ab"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 59,
+        "stock_manila": 250,
+        "stock_pampanga": 248
+      },
+      "converted_to": {
+        "stock": 64,
+        "stock_manila": 36,
+        "stock_pampanga": 28
+      }
+    },
+    {
+      "id": "2dd09417-dd3b-4de6-a6fa-dbaa77d8faae",
+      "name": "BQT 1027 \u2013 Snow Elegance",
+      "composition": [
+        {
+          "name": "White Ecuador Rose",
+          "quantity": 12,
+          "product_id": "d79f0349-bed9-4d58-93d0-31cbc79fb6b9"
+        },
+        {
+          "name": "Baby's Breath",
+          "quantity": 1,
+          "product_id": "3307b30e-2f4b-4f61-86f1-c223ccedf544"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 40,
+        "stock_manila": 250,
+        "stock_pampanga": 250
+      },
+      "converted_to": {
+        "stock": 59,
+        "stock_manila": 41,
+        "stock_pampanga": 18
+      }
+    },
+    {
+      "id": "aa44bfb8-b49e-4ee5-9281-a357b722bfa2",
+      "name": "BQT 1019 \u2013 Azure Grace",
+      "composition": [
+        {
+          "name": "Light Blue Hydrangea",
+          "quantity": 6,
+          "product_id": "093d7567-439a-4fa4-b7a9-e8478ba36fdc"
+        },
+        {
+          "name": "White Hydrangea",
+          "quantity": 6,
+          "product_id": "572a430a-1463-4e76-add3-afeb781c3cc2"
+        },
+        {
+          "name": "Baby's Breath",
+          "quantity": 1,
+          "product_id": "3307b30e-2f4b-4f61-86f1-c223ccedf544"
+        },
+        {
+          "name": "Royal Purple Ribbon",
+          "quantity": 1,
+          "product_id": "85be1bb9-ded1-4628-adcb-6f7583e3eab4"
+        },
+        {
+          "name": "Magenta Wrapper",
+          "quantity": 1,
+          "product_id": "721b0b90-7f93-4b31-87d6-d956be1aea0d"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 83,
+        "stock_manila": 250,
+        "stock_pampanga": 250
+      },
+      "converted_to": {
+        "stock": 81,
+        "stock_manila": 40,
+        "stock_pampanga": 41
+      }
+    },
+    {
+      "id": "fddb99ec-01ef-4d25-9b99-2370e00e7b09",
+      "name": "TBL - 1000 Crimson Elegance",
+      "composition": [
+        {
+          "name": "Red China Rose",
+          "quantity": 25,
+          "product_id": "b00b3267-2e00-4b9c-a107-82721495c62a"
+        },
+        {
+          "name": "Baby's Breath",
+          "quantity": 1,
+          "product_id": "3307b30e-2f4b-4f61-86f1-c223ccedf544"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 20,
+        "stock_manila": 250,
+        "stock_pampanga": 250
+      },
+      "converted_to": {
+        "stock": 19,
+        "stock_manila": 10,
+        "stock_pampanga": 9
+      }
+    },
+    {
+      "id": "fc5e2b5d-6e23-4059-a4e8-8721277a0e8c",
+      "name": "BQT 1030 - Velvet Blush",
+      "composition": [
+        {
+          "name": "Pink China Rose",
+          "quantity": 12,
+          "product_id": "6cb80ac0-f253-4f6f-aea7-cbf4e87ae080"
+        },
+        {
+          "name": "Baby's Breath",
+          "quantity": 1,
+          "product_id": "3307b30e-2f4b-4f61-86f1-c223ccedf544"
+        },
+        {
+          "name": "Royal Purple Ribbon",
+          "quantity": 1,
+          "product_id": "85be1bb9-ded1-4628-adcb-6f7583e3eab4"
+        },
+        {
+          "name": "Periwinkle Wrapper",
+          "quantity": 1,
+          "product_id": "d0d88bf4-96d6-4051-8aeb-77c4003a7597"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 41,
+        "stock_manila": 250,
+        "stock_pampanga": 250
+      },
+      "converted_to": {
+        "stock": 39,
+        "stock_manila": 19,
+        "stock_pampanga": 20
+      }
+    },
+    {
+      "id": "029bdcb4-17f0-48c7-8095-d322bbefd9e1",
+      "name": "BQT 1033 \u2013 Ros\u00e9 Harmony",
+      "composition": [
+        {
+          "name": "Statice Flowers",
+          "quantity": 1,
+          "product_id": "7fcf22b1-fde9-4964-90b6-10337b5c9adc"
+        },
+        {
+          "name": "Pink and White China Rose",
+          "quantity": 6,
+          "product_id": "769d0272-6764-4ffa-88d3-66e5c18c0693"
+        },
+        {
+          "name": "Kraft Brown Wrapper",
+          "quantity": 1,
+          "product_id": "e4657f2d-ed27-4836-8174-cd44cd037137"
+        },
+        {
+          "name": "Blush Pink Ribbon",
+          "quantity": 1,
+          "product_id": "4c6fe901-6b07-4ec4-95ed-6ddd3699487d"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 81,
+        "stock_manila": 248,
+        "stock_pampanga": 250
+      },
+      "converted_to": {
+        "stock": 80,
+        "stock_manila": 41,
+        "stock_pampanga": 39
+      }
+    },
+    {
+      "id": "c191d819-30cd-451e-8383-1d7fcfd76901",
+      "name": "BQT 1031 \u2013 Blush Elegance",
+      "composition": [
+        {
+          "name": "Pink and White China Rose",
+          "quantity": 12,
+          "product_id": "769d0272-6764-4ffa-88d3-66e5c18c0693"
+        },
+        {
+          "name": "Baby's Breath",
+          "quantity": 1,
+          "product_id": "3307b30e-2f4b-4f61-86f1-c223ccedf544"
+        },
+        {
+          "name": "Blush Pink Ribbon",
+          "quantity": 1,
+          "product_id": "4c6fe901-6b07-4ec4-95ed-6ddd3699487d"
+        },
+        {
+          "name": "Pastel Pink Wrapper",
+          "quantity": 1,
+          "product_id": "f03a1955-50ce-4886-84f2-d8f81f45bac1"
+        }
+      ],
+      "is_available": true,
+      "status": "active",
+      "inventory": {
+        "current_stock": 41,
+        "stock_manila": 250,
+        "stock_pampanga": 250
+      },
+      "converted_to": {
+        "stock": 39,
+        "stock_manila": 20,
+        "stock_pampanga": 19
+      }
+    }
+  ],
+  "product_recipes": [
+    {
+      "id": "10287640-9edb-4da0-9be2-479c17656b55",
+      "parent_product_id": "462a3439-1a66-4ea3-a6da-b0838570e169",
+      "component_product_id": "521790f3-d79f-449c-b9b2-332b504e0efe",
+      "quantity_required": "12.00"
+    },
+    {
+      "id": "18575217-20dd-4ff2-9a05-371e1954b706",
+      "parent_product_id": "462a3439-1a66-4ea3-a6da-b0838570e169",
+      "component_product_id": "37e863db-8980-4a89-8d3a-169a844517df",
+      "quantity_required": "1.00"
+    },
+    {
+      "id": "e503c3cd-e10c-406e-9a4e-dc5a2fbdfab1",
+      "parent_product_id": "462a3439-1a66-4ea3-a6da-b0838570e169",
+      "component_product_id": "3307b30e-2f4b-4f61-86f1-c223ccedf544",
+      "quantity_required": "1.00"
+    },
+    {
+      "id": "16e220ee-981a-4eb9-8f81-155a4e972e6b",
+      "parent_product_id": "462a3439-1a66-4ea3-a6da-b0838570e169",
+      "component_product_id": "a3d3a8ec-d13a-44b3-ae42-acbe48f61ecb",
+      "quantity_required": "1.00"
+    }
+  ]
+}

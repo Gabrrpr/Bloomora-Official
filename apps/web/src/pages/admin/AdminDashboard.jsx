@@ -29,6 +29,11 @@ import AdminMobileFeed     from "./AdminMobileFeed"
 import { api } from "../../services/api.js"
 import { chatWsUrl } from "../../config/api.js"
 import { GreenCard, StatCard, WhiteCard, ComingSoon, BranchBadge, ExportCsvButton, PrintButton } from "./_adminShared"
+import FlowerLoader from "../../components/FlowerLoader.jsx"
+import SkeletonImage, { ensureSkeletonStyles } from "../../components/SkeletonImage"
+import { SERIF_FONT, loadSerifFont } from "../../utils/serifFont"
+import { prepareAvatarFile } from "../../utils/avatarImage"
+import pageBg5 from "../../assets/PageBG5.webp"
 
 const DG = "#0C573E"
 const G  = "#2E8B34"
@@ -877,43 +882,6 @@ function DraggablePanelRow({ branch, lowStock, recentOrders, recentLoading, tren
   )
 }
 
-// ─── Flower Loader ────────────────────────────────────────────────────────────
-function FlowerLoader({ message = "Loading...", isDark = false }) {
-  const petals = [
-    { angle: 0,   color: "#f48fb1" },
-    { angle: 60,  color: "#ec407a" },
-    { angle: 120, color: "#e91e63" },
-    { angle: 180, color: "#f06292" },
-    { angle: 240, color: "#c2185b" },
-    { angle: 300, color: "#f48fb1" },
-  ]
-  return (
-    <>
-      <style>{`
-        @keyframes adminPetalBloom {
-          0%, 100% { opacity: 0.2; }
-          50%       { opacity: 1;   }
-        }
-      `}</style>
-      <div className="flex flex-col items-center justify-center rounded-xl"
-        style={{ minHeight: "60vh", backgroundColor: isDark ? "#0f172a" : "transparent" }}>
-        <svg width="120" height="120" viewBox="0 0 100 100">
-          {petals.map(({ angle, color }, i) => (
-            <g key={i} transform={`rotate(${angle} 50 50)`}>
-              <ellipse cx="50" cy="27" rx="9.5" ry="21" fill={color}
-                style={{ animation: `adminPetalBloom 1.4s ease-in-out ${(i * 0.2).toFixed(2)}s infinite`, animationFillMode: "both" }} />
-            </g>
-          ))}
-          <circle cx="50" cy="50" r="12" fill="#2E8B34" />
-          <circle cx="50" cy="50" r="7"  fill="#f9c6d0" />
-          <circle cx="50" cy="50" r="3.5" fill="#fff" opacity="0.7" />
-        </svg>
-        <p className="mt-4 text-sm font-medium tracking-wide" style={{ color: isDark ? "#94a3b8" : "#6b7280" }}>{message}</p>
-      </div>
-    </>
-  )
-}
-
 // ─── Dashboard Panel ──────────────────────────────────────────────────────────
 // ─── Deliveries-today reminder (Dashboard home) ─────────────────────────────
 function DeliveriesTodayBanner({ onNavigate, t, isDark }) {
@@ -1473,7 +1441,7 @@ function DashboardPanel({ user, onNavigate }) {
               Welcome back, {user?.firstName || "Admin"}. Here's what's happening today.
             </p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <select
               value={branch}
               onChange={(e) => setBranch(e.target.value)}
@@ -1769,23 +1737,106 @@ function DashboardPanel({ user, onNavigate }) {
   );
 }
 
-// ─── Reusable Form Row (Moved outside to fix the typing focus bug!) ────
-function FRow({ label, value, onChange, type = "text", editable, readOnlyNote, t }) {
+// ─── My Profile Panel ─────────────────────────────────────────────────────────
+// Mirrors the customer My Account page: the blossoms-on-wood photo header,
+// serif name, and panels with soft colored headers (one flower color each).
+const AP_TONES = {
+  details:  { light: { c: "#BE185D", tint: "#FCEBF2", line: "#F6CADC" }, dark: { c: "#f472b6", tint: "rgba(244,114,182,0.09)", line: "rgba(244,114,182,0.24)" } },
+  work:     { light: { c: "#0C573E", tint: "#E9F4EC", line: "#CFE6D6" }, dark: { c: "#6fcf8a", tint: "rgba(111,207,138,0.09)", line: "rgba(111,207,138,0.22)" } },
+  security: { light: { c: "#C2410C", tint: "#FDEEE4", line: "#F8D3BC" }, dark: { c: "#fb923c", tint: "rgba(251,146,60,0.09)", line: "rgba(251,146,60,0.24)" } },
+}
+const AP_ICONS = {
+  details:  "M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z",
+  work:     "M20.25 14.15v4.25c0 1.094-.787 2.036-1.872 2.18-2.087.277-4.216.42-6.378.42s-4.291-.143-6.378-.42c-1.085-.144-1.872-1.086-1.872-2.18v-4.25m16.5 0a2.18 2.18 0 00.75-1.661V8.706c0-1.081-.768-2.015-1.837-2.175a48.114 48.114 0 00-3.413-.387m4.5 8.006c-.194.165-.42.295-.673.38A23.978 23.978 0 0112 15.75c-2.648 0-5.195-.429-7.577-1.22a2.016 2.016 0 01-.673-.38m0 0A2.18 2.18 0 013 12.489V8.706c0-1.081.768-2.015 1.837-2.175a48.111 48.111 0 013.413-.387m7.5 0V5.25A2.25 2.25 0 0013.5 3h-3a2.25 2.25 0 00-2.25 2.25v.894m7.5 0a48.667 48.667 0 00-7.5 0",
+  security: "M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z",
+  camera:   "M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0z",
+  mail:     "M21.75 6.75v10.5a2.25 2.25 0 01-2.25 2.25h-15a2.25 2.25 0 01-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25m19.5 0v.243a2.25 2.25 0 01-1.07 1.916l-7.5 4.615a2.25 2.25 0 01-2.36 0L3.32 8.91a2.25 2.25 0 01-1.07-1.916V6.75",
+  phone:    "M10.5 1.5H8.25A2.25 2.25 0 006 3.75v16.5a2.25 2.25 0 002.25 2.25h7.5A2.25 2.25 0 0018 20.25V3.75a2.25 2.25 0 00-2.25-2.25H13.5m-3 0V3h3V1.5m-3 0h3m-3 18.75h3",
+  shield:   "M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z",
+  pin:      "M15 10.5a3 3 0 11-6 0 3 3 0 016 0z M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z",
+  key:      "M15.75 5.25a3 3 0 013 3m3 0a6 6 0 01-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1121.75 8.25z",
+  check:    "M4.5 12.75l6 6 9-13.5",
+  warn:     "M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z",
+  arrow:    "M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3",
+  back:     "M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18",
+}
+
+function ApIcon({ d, className = "w-4 h-4", strokeWidth = 1.8, style }) {
   return (
-    <div>
-      <label className="block text-xs font-semibold mb-1" style={{ color: t.textMuted }}>{label}</label>
-      <input type={type} value={value} onChange={e => onChange && onChange(e.target.value)} disabled={!editable}
-        className="w-full px-3 py-2.5 text-sm border rounded-md outline-none transition-all"
-        style={{ borderColor: editable ? t.inputBorder : t.divider, backgroundColor: editable ? t.inputBg : t.surfaceAlt, color: t.textPrimary }}
-        onFocus={e => { if (editable) { e.target.style.borderColor = G; e.target.style.boxShadow = `0 0 0 2px rgba(46,139,52,0.15)` } }}
-        onBlur={e => { e.target.style.borderColor = editable ? t.inputBorder : t.divider; e.target.style.boxShadow = "none" }} />
-      {readOnlyNote && <p className="mt-1 text-[11px]" style={{ color: t.textMuted }}>{readOnlyNote}</p>}
+    <svg className={className} style={style} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={strokeWidth} aria-hidden="true">
+      <path strokeLinecap="round" strokeLinejoin="round" d={d}/>
+    </svg>
+  )
+}
+
+function ApAvatar({ url, initials, size = 76, fontSize = 27, ring }) {
+  return (
+    <div className="ap-serif rounded-full flex items-center justify-center font-semibold flex-shrink-0 overflow-hidden"
+      style={{ width: size, height: size, fontSize, background: url ? "transparent" : "#F6CEDB", color: DG, boxShadow: ring ? `0 0 0 4px ${ring}` : "none" }}>
+      {url ? <img src={url} alt="Profile" className="w-full h-full object-cover"/> : initials}
     </div>
   )
 }
 
-// ─── My Profile Panel ─────────────────────────────────────────────────────────
-function MyProfilePanel({ user, onBack }) {
+function ApPanel({ tone, isDark, t, eyebrow, title, description, action, children, compact }) {
+  const c = AP_TONES[tone][isDark ? "dark" : "light"]
+  return (
+    <section className="rounded-[22px] overflow-hidden"
+      style={{ backgroundColor: t.cardBg, border: `1px solid ${t.cardBorder}`, boxShadow: isDark ? "none" : "0 1px 2px rgba(16,24,20,0.04), 0 12px 32px -18px rgba(16,24,20,0.16)" }}>
+      <header style={{ backgroundColor: c.tint, borderBottom: `1px solid ${c.line}` }}>
+        <div className={`${compact ? "px-5 pt-5 pb-4" : "px-5 sm:px-7 pt-5 sm:pt-6 pb-5"} flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3`}>
+          <div className="min-w-0">
+            <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em] mb-1.5" style={{ color: c.c }}>
+              <ApIcon d={AP_ICONS[tone]} className="w-4 h-4" strokeWidth={2}/>
+              {eyebrow}
+            </p>
+            <h2 className={`ap-serif ${compact ? "text-[22px]" : "text-[26px] sm:text-[29px]"} font-medium leading-[1.1]`} style={{ color: t.textPrimary }}>{title}</h2>
+            {description && <p className="text-[13.5px] leading-relaxed mt-1 max-w-xl" style={{ color: t.textSecondary }}>{description}</p>}
+          </div>
+          {action && <div className="flex-shrink-0">{action}</div>}
+        </div>
+      </header>
+      <div className={compact ? "px-5 py-5" : "px-5 sm:px-7 py-6"}>{children}</div>
+    </section>
+  )
+}
+
+function ApSubHeading({ children, color, t }) {
+  return (
+    <div className="flex items-center gap-3 mb-4">
+      <span className="text-[11px] font-bold uppercase tracking-[0.14em] whitespace-nowrap" style={{ color }}>{children}</span>
+      <span className="h-px flex-1" style={{ backgroundColor: t.divider }}/>
+    </div>
+  )
+}
+
+function ApField({ label, value, onChange, type = "text", readOnly, placeholder, note, t }) {
+  const bg  = readOnly ? t.surfaceAlt : t.inputBg
+  const bdr = readOnly ? t.divider : t.inputBorder
+  return (
+    <div>
+      <label className="block text-[12.5px] font-semibold mb-1.5" style={{ color: t.textMuted }}>{label}</label>
+      <input type={type} value={value} placeholder={placeholder} readOnly={readOnly}
+        onChange={e => onChange && onChange(e.target.value)}
+        className="w-full px-3.5 py-2.5 text-[14px] rounded-xl border outline-none transition-all"
+        style={{ borderColor: bdr, backgroundColor: bg, color: t.textPrimary, cursor: readOnly ? "default" : "text" }}
+        onFocus={e => { if (!readOnly) { e.target.style.borderColor = G; e.target.style.boxShadow = "0 0 0 3px rgba(46,139,52,0.16)" } }}
+        onBlur={e => { e.target.style.borderColor = bdr; e.target.style.boxShadow = "none" }} />
+      {note && <p className="mt-1.5 text-[12px]" style={{ color: t.textMuted }}>{note}</p>}
+    </div>
+  )
+}
+
+function manilaGreetingAdmin() {
+  try {
+    const h = Number(new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone: "Asia/Manila" }).format(new Date()))
+    return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"
+  } catch {
+    return "Welcome back"
+  }
+}
+
+function MyProfilePanel({ user, onBack, onOpenSettings }) {
   const { isDark } = useTheme()
   const { setUserFromToken, updateUserContext } = useAuth()
   const t = useTokens(isDark)
@@ -1796,7 +1847,11 @@ function MyProfilePanel({ user, onBack }) {
   const [uploading, setUploading] = useState(false)
   const [notice, setNotice] = useState("")
   const [error, setError] = useState("")
+  const fileRef = useRef(null)
   const s = k => v => setForm(p => ({ ...p, [k]: v }))
+
+  useEffect(loadSerifFont, [])
+  useEffect(ensureSkeletonStyles, [])
 
   useEffect(() => {
     if (editMode) return
@@ -1806,10 +1861,11 @@ function MyProfilePanel({ user, onBack }) {
       email: user?.email || "",
       phone: user?.phoneNumber || user?.phone || ""
     })
-    setAvatarUrl(user?.profilePictureUrl || "")
-    setNotice("")
-    setError("")
   }, [user, editMode])
+
+  useEffect(() => {
+    if (!uploading) setAvatarUrl(user?.profilePictureUrl || "")
+  }, [user?.profilePictureUrl]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const refreshCurrentUser = async () => {
     const token = localStorage.getItem("access_token")
@@ -1841,30 +1897,46 @@ function MyProfilePanel({ user, onBack }) {
     }
   }
 
+  // Picking a photo saves it straight away, like the customer account page:
+  // it is shrunk to a small JPEG first so large phone photos work.
   const handleAvatarChange = async (e) => {
-    const file = e.target.files?.[0]
+    const picked = e.target.files?.[0]
     e.target.value = ""
-    if (!file) return
-    setUploading(true)
+    if (!picked || uploading) return
     setNotice("")
     setError("")
+    let file
+    try {
+      file = await prepareAvatarFile(picked)
+    } catch (err) {
+      setError(err.message || "That photo couldn't be used. Try a JPG or PNG.")
+      return
+    }
+    const preview = URL.createObjectURL(file)
+    const previous = avatarUrl
+    setAvatarUrl(preview)
+    setUploading(true)
     try {
       const fd = new FormData()
-      fd.append("file", file)
+      fd.append("file", file, file.name)
       const result = await api.uploadProfilePicture(fd)
-      const nextAvatarUrl = result.url || ""
+      const nextAvatarUrl = result?.url || result?.profile_picture_url || ""
+      if (!nextAvatarUrl) throw new Error("The server didn't return the new photo.")
       setAvatarUrl(nextAvatarUrl)
       updateUserContext?.({ profilePictureUrl: nextAvatarUrl })
       await refreshCurrentUser()
-      setNotice("Profile picture updated.")
+      setNotice("Profile photo updated.")
     } catch (err) {
+      setAvatarUrl(previous)
       setError(err.message || "Failed to upload profile picture")
     } finally {
       setUploading(false)
+      URL.revokeObjectURL(preview)
     }
   }
 
   const handleRemoveAvatar = async () => {
+    if (!window.confirm("Remove your profile photo?")) return
     setUploading(true)
     setNotice("")
     setError("")
@@ -1873,7 +1945,7 @@ function MyProfilePanel({ user, onBack }) {
       setAvatarUrl("")
       updateUserContext?.({ profilePictureUrl: "" })
       await refreshCurrentUser()
-      setNotice("Profile picture removed.")
+      setNotice("Profile photo removed.")
     } catch (err) {
       setError(err.message || "Failed to remove profile picture")
     } finally {
@@ -1881,88 +1953,213 @@ function MyProfilePanel({ user, onBack }) {
     }
   }
 
+  const cancelEdit = () => { setEditMode(false); setNotice(""); setError("") }
+
   const initials = `${form.firstName?.[0] || ""}${form.lastName?.[0] || ""}`.trim().toUpperCase() || "A"
+  const isStaff = user?.role === "staff"
+  const roleLabel = isStaff ? "Staff" : user?.role === "admin" || !user?.role ? "Administrator" : user.role.charAt(0).toUpperCase() + user.role.slice(1)
+  const branchLabel = user?.branch || (isStaff ? "Not assigned" : "All branches")
+  const dt = AP_TONES.details[isDark ? "dark" : "light"]
+  const wt = AP_TONES.work[isDark ? "dark" : "light"]
+  const st = AP_TONES.security[isDark ? "dark" : "light"]
+  const chip = { backgroundColor: "rgba(251,246,236,0.14)", color: "rgba(251,246,236,0.94)", boxShadow: "inset 0 0 0 1px rgba(251,246,236,0.16)" }
+  const primaryBtn = "ap-btn inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white rounded-xl disabled:opacity-50 disabled:cursor-not-allowed"
+  const ghostBtn = "inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-xl border transition-colors"
 
   return (
-    <div className="space-y-5">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold" style={{ color: t.textPrimary }}>My Profile</h1>
-        <button onClick={onBack} className="flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold border rounded-md transition-all"
-          style={{ borderColor: t.cardBorder, color: t.textSecondary }}>← Back to Dashboard</button>
+    <div className="space-y-6">
+      <style>{`
+        .ap-serif{font-family:${SERIF_FONT};font-optical-sizing:auto;letter-spacing:-0.012em}
+        .ap-btn{transition:filter .15s ease, transform .15s ease}
+        .ap-btn:hover:not(:disabled){filter:brightness(1.08)}
+        .ap-btn:active:not(:disabled){transform:scale(.98)}
+        .ap-hero-shade{background:linear-gradient(to right,rgba(28,18,10,0.82) 0%,rgba(28,18,10,0.6) 42%,rgba(28,18,10,0.1) 72%,rgba(28,18,10,0) 100%)}
+        @media (max-width: 767px){.ap-hero-shade{background:linear-gradient(to bottom,rgba(28,18,10,0.55) 0%,rgba(28,18,10,0.78) 100%)}}
+        @keyframes apSpin{to{transform:rotate(360deg)}}
+        .ap-spin{animation:apSpin .8s linear infinite}
+        @keyframes apRise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+        .ap-rise{animation:apRise .5s ease both}
+        @media (prefers-reduced-motion: reduce){.ap-rise{animation:none}}
+      `}</style>
+
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold" style={{ color: t.textPrimary }}>My Profile</h1>
+          <p className="text-sm mt-0.5" style={{ color: t.textMuted }}>Your photo, name and contact details for the dashboard.</p>
+        </div>
+        <button onClick={onBack} className="flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold border rounded-xl transition-all flex-shrink-0"
+          style={{ borderColor: t.cardBorder, color: t.textSecondary, backgroundColor: t.cardBg }}>
+          <ApIcon d={AP_ICONS.back} className="w-4 h-4" strokeWidth={2}/>
+          <span className="hidden sm:inline">Back to Dashboard</span><span className="sm:hidden">Back</span>
+        </button>
       </div>
-      <div className="rounded-xl overflow-hidden" style={{ backgroundColor: t.cardBg, border: `1px solid ${t.cardBorder}`, boxShadow: t.cardShadow }}>
-        <div className="h-28 w-full" style={{ background: `linear-gradient(135deg,${DG},${G})` }} />
-        <div className="px-6 pb-5">
-          <div className="flex items-end justify-between gap-4" style={{ marginTop: "-36px" }}>
-            <div className="flex items-end gap-3">
-              <div className="w-16 h-16 rounded-xl flex items-center justify-center text-2xl font-bold text-white ring-4 flex-shrink-0 overflow-hidden"
-                style={{ background: `linear-gradient(135deg,${DG},${G})`, ringColor: t.cardBg }}>
-                {avatarUrl
-                  ? <img src={avatarUrl} alt="Admin profile" className="w-full h-full object-cover" />
-                  : initials}
+
+      {/* Header: the same blossoms-on-wood photo as the customer My Account page */}
+      <section className="ap-rise relative rounded-[26px] overflow-hidden" style={{ backgroundColor: "#2a1d14" }}>
+        <SkeletonImage src={pageBg5} alt="" tone="dark" className="absolute inset-0 w-full h-full object-cover object-[78%_center] md:object-right"/>
+        <div className="ap-hero-shade absolute inset-0" aria-hidden="true"/>
+        <div className="relative px-5 sm:px-10 py-8 sm:py-10 flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-6 max-w-2xl">
+          <div className="relative flex-shrink-0 self-start sm:self-auto">
+            <ApAvatar url={avatarUrl} initials={initials} size={84} fontSize={30} ring="rgba(233,200,210,0.6)"/>
+            {uploading && (
+              <span className="absolute inset-0 rounded-full flex items-center justify-center" style={{ backgroundColor: "rgba(0,0,0,0.35)" }} aria-label="Saving photo">
+                <span className="ap-spin w-7 h-7 rounded-full border-[3px] border-white" style={{ borderRightColor: "transparent" }}/>
+              </span>
+            )}
+            <button onClick={() => fileRef.current?.click()} disabled={uploading} aria-label="Change photo"
+              className="absolute -bottom-0.5 -right-0.5 w-8 h-8 rounded-full flex items-center justify-center shadow-md"
+              style={{ backgroundColor: "#F6CEDB", color: DG, border: "3px solid #2a1d14" }}>
+              <ApIcon d={AP_ICONS.camera} className="w-3.5 h-3.5" strokeWidth={2}/>
+            </button>
+          </div>
+          <div className="min-w-0">
+            <p className="ap-serif italic text-[16px] sm:text-[18px]" style={{ color: "#E9C8D2" }}>{manilaGreetingAdmin()},</p>
+            <h2 className="ap-serif text-[30px] sm:text-[42px] font-medium leading-[1.05] truncate" style={{ color: "#FBF6EC" }}>
+              {form.firstName || "there"} {form.lastName}
+            </h2>
+            <div className="flex flex-wrap gap-2 mt-3">
+              <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold px-3 py-1 rounded-full" style={{ backgroundColor: "#F6CEDB", color: DG }}>
+                <ApIcon d={AP_ICONS.shield} className="w-3.5 h-3.5" strokeWidth={2}/>
+                {roleLabel}
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-[12.5px] px-3 py-1 rounded-full" style={chip}>
+                <ApIcon d={AP_ICONS.pin} className="w-3.5 h-3.5" strokeWidth={2}/>
+                {branchLabel}
+              </span>
+              {form.email && (
+                <span className="inline-flex items-center gap-1.5 text-[12.5px] px-3 py-1 rounded-full max-w-full" style={chip}>
+                  <ApIcon d={AP_ICONS.mail} className="w-3.5 h-3.5 flex-shrink-0" strokeWidth={2}/>
+                  <span className="truncate">{form.email}</span>
+                </span>
+              )}
+              {form.phone && (
+                <span className="inline-flex items-center gap-1.5 text-[12.5px] px-3 py-1 rounded-full" style={chip}>
+                  <ApIcon d={AP_ICONS.phone} className="w-3.5 h-3.5" strokeWidth={2}/>
+                  {form.phone}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {(notice || error) && (
+        <div role="status" className="flex items-start gap-2.5 px-4 py-3 rounded-xl text-[13px] font-medium leading-relaxed"
+          style={error
+            ? { color: isDark ? "#fca5a5" : "#B42318", backgroundColor: isDark ? "rgba(248,113,113,0.10)" : "#FEF1F1", border: `1px solid ${isDark ? "rgba(248,113,113,0.28)" : "#FBCFCF"}` }
+            : { color: isDark ? "#86efac" : DG, backgroundColor: isDark ? "rgba(111,207,138,0.10)" : "#EEF7F0", border: `1px solid ${isDark ? "rgba(111,207,138,0.25)" : "#CFE6D6"}` }}>
+          <ApIcon d={error ? AP_ICONS.warn : AP_ICONS.check} className="w-4 h-4 flex-shrink-0 mt-0.5" strokeWidth={2}/>
+          <span>{error || notice}</span>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] gap-6 items-start">
+        <div className="ap-rise" style={{ animationDelay: "0.06s" }}>
+          <ApPanel tone="details" isDark={isDark} t={t} eyebrow="About you" title="Personal Details"
+            description="Your name and number as your team sees them."
+            action={!editMode && (
+              <button onClick={() => { setEditMode(true); setNotice(""); setError("") }} className={primaryBtn} style={{ backgroundColor: DG }}>
+                <ApIcon d={AP_ICONS.details} className="w-4 h-4" strokeWidth={2.2}/>
+                Edit Details
+              </button>
+            )}>
+
+            <ApSubHeading color={dt.c} t={t}>Profile photo</ApSubHeading>
+            <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-6 p-4 sm:p-5 rounded-2xl mb-7"
+              style={{ backgroundColor: dt.tint, border: `1px solid ${dt.line}` }}>
+              <div className="relative flex-shrink-0 self-start sm:self-auto">
+                <ApAvatar url={avatarUrl} initials={initials} size={72} fontSize={26} ring={t.cardBg}/>
+                {uploading && (
+                  <span className="absolute inset-0 rounded-full flex items-center justify-center" style={{ backgroundColor: "rgba(0,0,0,0.35)" }}>
+                    <span className="ap-spin w-6 h-6 rounded-full border-[3px] border-white" style={{ borderRightColor: "transparent" }}/>
+                  </span>
+                )}
               </div>
-              {editMode && (
-                <div className="flex flex-wrap gap-2 pb-1">
-                  <input id="admin-profile-picture" type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={handleAvatarChange} />
-                  <label htmlFor="admin-profile-picture"
-                    className="px-3 py-2 text-xs font-semibold border rounded-md cursor-pointer transition-all"
-                    style={{ borderColor: t.cardBorder, color: t.textPrimary, backgroundColor: t.cardBg }}>
-                    {uploading ? "Uploading..." : "Change Photo"}
-                  </label>
-                  {avatarUrl && (
-                    <button type="button" onClick={handleRemoveAvatar} disabled={uploading}
-                      className="px-3 py-2 text-xs font-semibold border rounded-md transition-all disabled:opacity-60"
-                      style={{ borderColor: isDark ? "rgba(248,113,113,0.35)" : "#fecaca", color: isDark ? "#fca5a5" : "#b91c1c", backgroundColor: isDark ? "rgba(248,113,113,0.08)" : "#fff1f2" }}>
+              <div className="flex-1 min-w-0">
+                <p className="ap-serif text-[19px] font-medium" style={{ color: t.textPrimary }}>{form.firstName} {form.lastName}</p>
+                <div className="mt-2 flex items-center gap-2 flex-wrap">
+                  <button onClick={() => fileRef.current?.click()} disabled={uploading}
+                    className="text-[13px] font-semibold px-3 py-1.5 rounded-lg transition-colors disabled:opacity-60"
+                    style={{ color: isDark ? "#1a0b12" : "#ffffff", backgroundColor: dt.c }}>
+                    {uploading ? "Saving photo..." : avatarUrl ? "Change photo" : "Add a photo"}
+                  </button>
+                  {avatarUrl && !uploading && (
+                    <button onClick={handleRemoveAvatar}
+                      className="text-[13px] font-semibold px-3 py-1.5 rounded-lg transition-colors"
+                      style={{ color: isDark ? "#fca5a5" : "#B42318", backgroundColor: isDark ? "rgba(248,113,113,0.12)" : "#ffffff", border: `1px solid ${isDark ? "rgba(248,113,113,0.3)" : "#F6C5C5"}` }}>
                       Remove
                     </button>
                   )}
                 </div>
+                <p className="mt-3 text-[12px] leading-snug max-w-md" style={{ color: t.textMuted }}>
+                  Shows in the dashboard top bar. JPG, PNG or WEBP; large photos are resized for you.
+                </p>
+              </div>
+              <input ref={fileRef} id="admin-profile-picture" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/*" className="hidden" onChange={handleAvatarChange} />
+            </div>
+
+            <ApSubHeading color={dt.c} t={t}>Contact details</ApSubHeading>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <ApField label="First Name" value={form.firstName} onChange={s("firstName")} readOnly={!editMode} t={t} />
+              <ApField label="Last Name"  value={form.lastName}  onChange={s("lastName")}  readOnly={!editMode} t={t} />
+              <ApField label="Email Address" value={form.email} type="email" readOnly t={t}
+                note={editMode ? "Your sign-in email can't be changed here." : ""} />
+              <ApField label="Phone Number" value={form.phone} onChange={s("phone")} readOnly={!editMode} placeholder="+63 900 000 0000" t={t} />
+            </div>
+
+            {editMode && (
+              <div className="flex items-center gap-3 flex-wrap mt-6">
+                <button onClick={handleSave} disabled={saving || uploading} className={primaryBtn} style={{ backgroundColor: DG }}>
+                  <ApIcon d={AP_ICONS.check} className="w-4 h-4" strokeWidth={2.4}/>
+                  {saving ? "Saving..." : "Save Changes"}
+                </button>
+                <button onClick={cancelEdit} className={ghostBtn} style={{ borderColor: t.inputBorder, color: t.textSecondary }}>
+                  Cancel
+                </button>
+              </div>
+            )}
+          </ApPanel>
+        </div>
+
+        <div className="space-y-6">
+          <div className="ap-rise" style={{ animationDelay: "0.12s" }}>
+            <ApPanel tone="work" isDark={isDark} t={t} eyebrow="Your role" title="Work Details" compact>
+              <dl className="space-y-2.5">
+                {[
+                  { k: "Role", v: roleLabel, d: AP_ICONS.shield },
+                  { k: "Branch", v: branchLabel, d: AP_ICONS.pin },
+                  { k: "Access", v: isStaff ? "Staff pages" : "Every page and setting", d: AP_ICONS.key },
+                ].map(row => (
+                  <div key={row.k} className="flex items-center gap-3 px-3.5 py-3 rounded-xl" style={{ backgroundColor: wt.tint, border: `1px solid ${wt.line}` }}>
+                    <span className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ backgroundColor: wt.c, color: isDark ? "#0f172a" : "#ffffff" }}>
+                      <ApIcon d={row.d} className="w-4 h-4" strokeWidth={2}/>
+                    </span>
+                    <div className="min-w-0">
+                      <dt className="text-[11px] font-bold uppercase tracking-[0.12em]" style={{ color: wt.c }}>{row.k}</dt>
+                      <dd className="text-[14px] font-semibold truncate" style={{ color: t.textPrimary }}>{row.v}</dd>
+                    </div>
+                  </div>
+                ))}
+              </dl>
+            </ApPanel>
+          </div>
+
+          <div className="ap-rise" style={{ animationDelay: "0.18s" }}>
+            <ApPanel tone="security" isDark={isDark} t={t} eyebrow="Keep it safe" title="Password" compact>
+              <p className="text-[13.5px] leading-relaxed" style={{ color: t.textSecondary }}>
+                Change your password from Account Security in Settings. We'll ask for your current password first.
+              </p>
+              {onOpenSettings && (
+                <button onClick={onOpenSettings}
+                  className="ap-btn mt-4 inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-xl"
+                  style={{ backgroundColor: st.tint, color: st.c, border: `1px solid ${st.line}` }}>
+                  Open Settings
+                  <ApIcon d={AP_ICONS.arrow} className="w-4 h-4" strokeWidth={2}/>
+                </button>
               )}
-            </div>
-            <button onClick={() => { setEditMode(p => !p); setNotice(""); setError("") }}
-              className="flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold border rounded-md transition-all active:scale-95"
-              style={editMode
-                ? { borderColor: G, color: isDark ? "#4ade80" : G, backgroundColor: isDark ? "rgba(74,222,128,0.1)" : "#f0fdf4" }
-                : { borderColor: t.cardBorder, color: t.textPrimary, backgroundColor: t.cardBg }}>
-              {editMode
-                ? <><svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12"/></svg>Cancel</>
-                : <><svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>Edit Profile</>}
-            </button>
+            </ApPanel>
           </div>
-          <div className="mt-3">
-            <p className="text-base font-bold" style={{ color: t.textPrimary }}>{form.firstName} {form.lastName}</p>
-            <p className="text-xs mt-0.5" style={{ color: t.textMuted }}>{user?.role || "Administrator"} · {user?.branch || "—"}</p>
-          </div>
-          {(notice || error) && (
-            <div className="mt-3 rounded-md px-3 py-2 text-xs font-semibold"
-              style={error
-                ? { color: isDark ? "#fca5a5" : "#b91c1c", backgroundColor: isDark ? "rgba(248,113,113,0.08)" : "#fff1f2", border: `1px solid ${isDark ? "rgba(248,113,113,0.25)" : "#fecaca"}` }
-                : { color: isDark ? "#86efac" : DG, backgroundColor: isDark ? "rgba(74,222,128,0.08)" : "#f0fdf4", border: `1px solid ${isDark ? "rgba(74,222,128,0.25)" : "#bbf7d0"}` }}>
-              {error || notice}
-            </div>
-          )}
         </div>
-      </div>
-      <div className="rounded-xl p-5" style={{ backgroundColor: t.cardBg, border: `1px solid ${t.cardBorder}`, boxShadow: t.cardShadow }}>
-        <p className="text-sm font-semibold mb-4" style={{ color: t.textPrimary }}>Personal Information</p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <FRow label="First Name" value={form.firstName} onChange={s("firstName")} editable={editMode} t={t} />
-          <FRow label="Last Name"  value={form.lastName}  onChange={s("lastName")}  editable={editMode} t={t} />
-          <FRow label="Email Address" value={form.email} type="email" editable={false} readOnlyNote={editMode ? "Email changes are managed through account security." : ""} t={t} />
-          <FRow label="Phone Number" value={form.phone} onChange={s("phone")} editable={editMode} t={t} />
-          <FRow label="Role"   value={user?.role || "Administrator"} editable={false} t={t} />
-          <FRow label="Branch" value={user?.branch || "—"}            editable={false} t={t} />
-        </div>
-        {editMode && (
-          <div className="flex justify-end mt-5">
-            <button onClick={handleSave} disabled={saving || uploading}
-              className="flex items-center gap-1.5 px-5 py-2.5 text-sm font-bold text-white rounded-md transition-all hover:opacity-90 active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed"
-              style={{ background: `linear-gradient(135deg,${DG},${G})` }}>
-              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7"/></svg>
-              {saving ? "Saving..." : "Save Changes"}
-            </button>
-          </div>
-        )}
       </div>
     </div>
   )
@@ -2997,7 +3194,7 @@ export default function AdminDashboard({ onNavigate }) {
   }
 
   const renderMain = () => {
-    if (overlay === "profile") return <MyProfilePanel user={user} onBack={() => setOverlay(null)} />
+    if (overlay === "profile") return <MyProfilePanel user={user} onBack={() => setOverlay(null)} onOpenSettings={() => goTo("Settings")} />
     if (overlay === "notifications") return <NotificationsPage notifications={notifications} onBack={() => setOverlay(null)} onMarkAllRead={handleMarkAllNotificationsRead} />
 
     return Array.from(visitedPanels).map(panel => (

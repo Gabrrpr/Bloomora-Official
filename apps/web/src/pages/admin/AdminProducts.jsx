@@ -6,6 +6,7 @@ import { api } from "../../services/api.js"
 import { DG, G, ADMIN_PAGE_SIZE, StatusBadge, TH, TD, ActionBtns, EmptyRow, TableWrap, ExportBtn, ExportCsvButton, PrintButton } from "./_adminShared"
 import FallbackImage from "../../components/FallbackImage.jsx"
 import estingsWordmark from "../../assets/Estings.svg"
+import FlowerLoader from "../../components/FlowerLoader.jsx"
 
 const PLACEHOLDER_IMAGE = new URL("../../assets/default-img/ImageNotFound.webp", import.meta.url).href
 const AVAILABILITIES = ["Available", "Limited", "Out of Stock"]
@@ -53,50 +54,6 @@ const recipeBuildableStockForBranches = (composition = [], products = [], branch
   }, Infinity) || 0
 }
 
-const recipeStockStatus = (item, products = [], branches = []) => {
-  const material = products.find(p => p.id === item.product_id)
-  const stock = materialStockForBranches(material, branches)
-  const reorderPoint = Number(material?.reorder_point ?? 10)
-  const required = Number(item.quantity || 0)
-  const remainingAfterUse = stock - required
-
-  if (!material) {
-    return { level: "missing", label: "Material not found", detail: "This recipe item is no longer in inventory." }
-  }
-  if (stock <= 0) {
-    return { level: "out", label: "Out of stock - restock now", detail: "This arrangement will be out of stock until this item is restocked." }
-  }
-  if (stock < required) {
-    return { level: "short", label: `Short by ${required - stock} - restock`, detail: "Not enough stock to build one arrangement with this recipe quantity." }
-  }
-  if (stock <= reorderPoint || remainingAfterUse <= reorderPoint) {
-    return { level: "low", label: "Running low - restock soon", detail: `Only ${stock} available; recipe needs ${required}.` }
-  }
-  return { level: "ok", label: `${stock} available`, detail: "" }
-}
-
-const recipeStockBadgeStyle = (level, isDark = false) => {
-  if (level === "ok") {
-    return {
-      color: isDark ? "#86efac" : "#15803d",
-      backgroundColor: isDark ? "rgba(34,197,94,0.12)" : "#f0fdf4",
-      borderColor: isDark ? "rgba(134,239,172,0.25)" : "#bbf7d0",
-    }
-  }
-  if (level === "low") {
-    return {
-      color: isDark ? "#fde68a" : "#92400e",
-      backgroundColor: isDark ? "rgba(245,158,11,0.12)" : "#fffbeb",
-      borderColor: isDark ? "rgba(253,230,138,0.25)" : "#fde68a",
-    }
-  }
-  return {
-    color: isDark ? "#fca5a5" : "#b91c1c",
-    backgroundColor: isDark ? "rgba(248,113,113,0.12)" : "#fff1f2",
-    borderColor: isDark ? "rgba(252,165,165,0.25)" : "#fecaca",
-  }
-}
-
 // ── Flower petal loader ──
 const productStockInfo = (product) => {
   const stock = Number(product?.stock ?? 0)
@@ -107,63 +64,6 @@ const productStockInfo = (product) => {
   if (stock <= 0) return { label: "Out of stock", level: "out" }
   if (stock <= reorderPoint) return { label: "Low stock", level: "low" }
   return { label: "In stock", level: "ok" }
-}
-
-const isRecipeMaterialProduct = (product, excludedProductId = null) => {
-  if (!product) return false
-  if (excludedProductId && String(product.id) === String(excludedProductId)) return false
-
-  const status = String(product.status || "").toLowerCase()
-  if (status === "inactive") return false
-
-  const composition = Array.isArray(product.composition) ? product.composition : []
-  if (composition.length > 0) return false
-
-  const searchable = [
-    product.category,
-    product.product_type,
-    product.product_group,
-    product.group,
-    product.name,
-  ].filter(Boolean).join(" ").toLowerCase()
-
-  return !/(arrangement|bouquet|funerary|funeral|inaugural)/i.test(searchable)
-}
-
-function FlowerLoader({ message = "Loading products...", isDark = false }) {
-  const petals = [
-    { angle: 0,   color: "#f48fb1" },
-    { angle: 60,  color: "#ec407a" },
-    { angle: 120, color: "#e91e63" },
-    { angle: 180, color: "#f06292" },
-    { angle: 240, color: "#c2185b" },
-    { angle: 300, color: "#f48fb1" },
-  ]
-  return (
-    <>
-      <style>{`
-        @keyframes adminPetalBloom {
-          0%, 100% { opacity: 0.2; }
-          50%        { opacity: 1;   }
-        }
-      `}</style>
-      <div className="flex flex-col items-center justify-center rounded-xl"
-        style={{ minHeight: "60vh", backgroundColor: isDark ? "#0f172a" : "transparent" }}>
-        <svg width="120" height="120" viewBox="0 0 100 100">
-          {petals.map(({ angle, color }, i) => (
-            <g key={i} transform={`rotate(${angle} 50 50)`}>
-              <ellipse cx="50" cy="27" rx="9.5" ry="21" fill={color}
-                style={{ animation: `adminPetalBloom 1.4s ease-in-out ${(i * 0.2).toFixed(2)}s infinite`, animationFillMode: "both" }} />
-            </g>
-          ))}
-          <circle cx="50" cy="50" r="12" fill="#2E8B34" />
-          <circle cx="50" cy="50" r="7"  fill="#f9c6d0" />
-          <circle cx="50" cy="50" r="3.5" fill="#fff" opacity="0.7" />
-        </svg>
-        <p className="mt-4 text-sm font-medium tracking-wide" style={{ color: isDark ? "#94a3b8" : "#6b7280" }}>{message}</p>
-      </div>
-    </>
-  )
 }
 
 // ── Dark token helper ─────────────────────────────────────────────────────────
@@ -391,55 +291,14 @@ function AddProductModal({ onClose, onSave, categories, products = [] }) {
     });
   };
 
-  const updateCompositionAndPrice = (newComposition) => {
-    setForm(prev => {
-      let totalMaterialCost = 0;
-      newComposition.forEach(compItem => {
-        const material = products.find(p => p.id === compItem.product_id);
-        const cost = parseFloat(material?.cost_per_unit || material?.base_price || 0);
-        const qty = parseInt(compItem.quantity) || 0;
-        totalMaterialCost += (cost * qty);
-      });
-
-      const next = { ...prev, composition: newComposition };
-      
-      // 🚀 THE FIX: Always set the base price, even if it drops to 0
-      next.basePrice = totalMaterialCost > 0 ? totalMaterialCost.toFixed(2) : "";
-      
-      const base = totalMaterialCost;
-      const labor = parseFloat(next.laborCost) || 0;
-      const markup = parseFloat(next.markupPercentage) || 0;
-      const totalCost = base + labor;
-      
-      // Also reset the final price if the total cost drops to 0
-      next.price = totalCost > 0 ? (totalCost + (totalCost * (markup / 100))).toFixed(2) : "";
-      
-      return next;
-    });
-  };
-
-  const [compSelection, setCompSelection] = useState("");
-  const [compQty, setCompQty] = useState(1);
-  const [isMaterialDropdownOpen, setIsMaterialDropdownOpen] = useState(false);
-  const [materialSearch, setMaterialSearch] = useState("");
-  const [materialCat, setMaterialCat] = useState("All");
 
   const [errors, setErrors] = useState({})
   const [isUploading, setUploading] = useState(false)
   const [lightboxSrc, setLightboxSrc] = useState(null)
   const [isSaving, setIsSaving] = useState(false)
   const [isCustomCategory, setIsCustomCategory] = useState(false)
-  const [careTipInput, setCareTipInput] = useState("")
   const backdropMouseDownRef = useRef(false)
   const set = key => val => setForm(f => ({...f,[key]:val}))
-
-  const addCareTip = () => {
-    const t = careTipInput.trim()
-    if (!t) return
-    setForm(f => ({ ...f, careGuide: [...f.careGuide, t] }))
-    setCareTipInput("")
-  }
-  const removeCareTip = idx => setForm(f => ({ ...f, careGuide: f.careGuide.filter((_, i) => i !== idx) }))
 
   useEffect(() => {
     document.body.style.overflow = "hidden";
@@ -494,38 +353,6 @@ function AddProductModal({ onClose, onSave, categories, products = [] }) {
         return { ...prev, occasions: [...prev.occasions, occasion] };
       }
     });
-  };
-
-  const handleAddCompositionItem = () => {
-    if (!compSelection || compQty <= 0) return;
-    const material = products.find(p => p.id === compSelection);
-    if (!material) return;
-    if (form.composition.some(item => item.product_id === material.id)) {
-      alert("This material is already in the recipe!");
-      return;
-    }
-    
-    const newComp = [
-      ...form.composition, 
-      { product_id: material.id, name: material.name, quantity: compQty }
-    ];
-    updateCompositionAndPrice(newComp);
-    setCompSelection("");
-    setCompQty(1);
-  };
-
-  const handleRemoveCompositionItem = (idToRemove) => {
-    const newComp = form.composition.filter(item => item.product_id !== idToRemove);
-    updateCompositionAndPrice(newComp);
-  };
-
-  const handleUpdateCompositionQty = (productId, newQty) => {
-    const newComp = form.composition.map(item => 
-      item.product_id === productId 
-        ? { ...item, quantity: newQty === "" ? "" : parseInt(newQty) } 
-        : item
-    );
-    updateCompositionAndPrice(newComp);
   };
 
   const handleUpload = async (e) => {
@@ -602,61 +429,6 @@ function AddProductModal({ onClose, onSave, categories, products = [] }) {
     } finally {
       setIsSaving(false);
     }
-  }
-
-  const isMaterialAvailableInSelectedBranches = (p) => {
-    if (form.branches.length === 0) return false;
-    return form.branches.every(b => !p.branches || p.branches.length === 0 || p.branches.includes(b));
-  };
-  const isFloral = (p) => {
-    const g = (p.product_group || p.group || "").toLowerCase();
-    const c = (p.category || "").toLowerCase();
-    return g === "floral" || c.includes("flower") || c.includes("rose") || c.includes("bouquet");
-  };
-
-  const availableMaterials = products.filter(p =>
-    isRecipeMaterialProduct(p) && isMaterialAvailableInSelectedBranches(p)
-  );
-
-  const materialCategories = ["All", ...Array.from(new Set(availableMaterials.map(p =>
-    p.category ? p.category.charAt(0).toUpperCase() + p.category.slice(1) : ""
-  ).filter(Boolean)))];
-
-  const filteredMaterials = availableMaterials.filter(p => {
-    const matchSearch = p.name.toLowerCase().includes(materialSearch.toLowerCase());
-    const matchCat = materialCat === "All" || (p.category?.toLowerCase() === materialCat.toLowerCase());
-    return matchSearch && matchCat;
-  });
-
-  const floralMaterials = filteredMaterials.filter(isFloral);
-  const nonFloralMaterials = filteredMaterials.filter(p => !isFloral(p));
-  const selectedMaterial = products.find(p => p.id === compSelection);
-
-  const MaterialDropdownRow = ({ p }) => {
-    const branchStock = materialStockForBranches(p, form.branches);
-    const isOut = branchStock === 0;
-    const isLow = branchStock > 0 && branchStock <= 5;
-    return (
-      <div 
-        onClick={() => {
-          if (isOut) return;
-          setCompSelection(p.id);
-          setIsMaterialDropdownOpen(false);
-        }}
-        className={`flex items-center gap-3 px-3 py-2.5 cursor-pointer transition-colors ${isOut ? "opacity-50" : ""}`}
-        style={{ borderBottom: `1px solid ${d.divider}`, backgroundColor: isOut ? (d.isDark ? "#0f172a" : "#f9fafb") : "transparent" }}
-        onMouseEnter={e => !isOut && (e.currentTarget.style.backgroundColor = d.rowHov)}
-        onMouseLeave={e => !isOut && (e.currentTarget.style.backgroundColor = "transparent")}
-      >
-        <FallbackImage src={getProductImage(p)} fallbackSrc={PLACEHOLDER_IMAGE} className="w-8 h-8 rounded object-cover shadow-sm" style={{ border: `1px solid ${d.cardBdr}` }} />
-        <div className="flex-1 min-w-0">
-          <p className="text-sm font-semibold truncate" style={{ color: d.cellC }}>{p.name}</p>
-          <p className="text-[10px] uppercase font-bold mt-0.5 truncate" style={{ color: isOut ? "#ef4444" : isLow ? "#d97706" : "#16a34a" }}>
-            {isOut ? "Out of Stock" : isLow ? `Low Stock (${branchStock})` : `${branchStock} Available`}
-          </p>
-        </div>
-      </div>
-    )
   }
 
   return createPortal(
@@ -773,50 +545,6 @@ function AddProductModal({ onClose, onSave, categories, products = [] }) {
             <MTextarea value={form.description} onChange={set("description")} placeholder="Brief description..." d={d}/>
           </div>
 
-          {/* CARE GUIDE */}
-          <div className="p-4 rounded-xl" style={{ backgroundColor: d.isDark ? "rgba(255,255,255,0.02)" : "#f8fafc", border: `1px solid ${d.inputBdr}` }}>
-            <div className="flex items-center gap-2 mb-1.5">
-              <svg className="w-4 h-4" style={{ color: d.accentG }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25"/>
-              </svg>
-              <MLabel d={d}>Care Guide <span style={{ color: d.subC, fontWeight: 400 }}>(optional)</span></MLabel>
-            </div>
-            <p className="text-xs mb-3" style={{ color: d.subC }}>
-              Add care tips one at a time. Each tip appears as its own card under the <strong>Care Guide</strong> tab on the product page.
-            </p>
-            <div className="flex items-start gap-2">
-              <input type="text" value={careTipInput} onChange={e => setCareTipInput(e.target.value)}
-                onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); addCareTip() } }}
-                placeholder="e.g. Replace water every 1-2 days"
-                className="flex-1 px-3 py-2.5 text-sm border rounded-md outline-none transition-all"
-                style={{ borderColor:d.inputBdr, backgroundColor:d.inputBg, color:d.inputTxt }}
-                onFocus={e => { e.target.style.borderColor="#4ade80"; e.target.style.boxShadow="0 0 0 2px rgba(74,222,128,0.18)" }}
-                onBlur={e => { e.target.style.borderColor=d.inputBdr; e.target.style.boxShadow="none" }}/>
-              <button type="button" onClick={addCareTip} disabled={!careTipInput.trim()}
-                className="px-4 py-2.5 text-sm font-bold text-white rounded-md transition-all hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0"
-                style={{ background:`linear-gradient(135deg,${DG},${G})` }}>
-                Add
-              </button>
-            </div>
-            {form.careGuide.length > 0 && (
-              <div className="space-y-2 mt-3">
-                {form.careGuide.map((tip, idx) => (
-                  <div key={idx} className="flex items-center justify-between gap-2 p-2.5 rounded-lg border" style={{ backgroundColor: d.cardBg, borderColor: d.cardBdr }}>
-                    <div className="flex items-center gap-2 min-w-0">
-                      <svg className="w-4 h-4 flex-shrink-0" style={{ color: d.accentG }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7"/>
-                      </svg>
-                      <span className="text-sm truncate" style={{ color: d.cellC }}>{tip}</span>
-                    </div>
-                    <button type="button" onClick={() => removeCareTip(idx)} className="p-1.5 text-red-500 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors flex-shrink-0">
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12"/></svg>
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
           {/* 🚀 NEW: Read-Only Dynamic Stock & Availability Panel */}
           {(() => {
             const isComposite = form.composition.length > 0;
@@ -862,7 +590,7 @@ function AddProductModal({ onClose, onSave, categories, products = [] }) {
             />
             <div className="flex flex-col">
               <label htmlFor="is_visible" className="text-sm font-semibold cursor-pointer" style={{ color: d.headC }}>Show on Customer Storefront</label>
-              <span className="text-xs mt-0.5" style={{ color: d.subC }}>Uncheck this if the item is a raw material (like single stems or vases) used only for custom AI arrangements or for composing a product.</span>
+              <span className="text-xs mt-0.5" style={{ color: d.subC }}>Uncheck this if the item is a raw material (like single stems or vases) used only for custom AI arrangements.</span>
             </div>
           </div>
 
@@ -914,202 +642,6 @@ function AddProductModal({ onClose, onSave, categories, products = [] }) {
                <p className="text-xs text-red-500 mt-2 font-semibold">Please select at least one branch.</p>
             )}
             {errors.branches && <p className="text-xs text-red-500 mt-2 font-bold p-2 bg-red-50 rounded-md border border-red-200 dark:bg-red-900/20 dark:border-red-800/30">{errors.branches}</p>}
-          </div>
-
-          <div className="mt-6 p-4 rounded-xl" style={{ backgroundColor: d.isDark ? "rgba(255,255,255,0.02)" : "#f8fafc", border: `1px solid ${d.inputBdr}` }}>
-            <MLabel d={d}>Arrangement Recipe (Optional)</MLabel>
-            <p className="text-xs mb-4" style={{ color: d.subC }}>
-              If this product is made of other items (like stems and vases), add them here. <strong>Base Cost will automatically calculate.</strong>
-            </p>
-
-            <div className="flex items-start gap-2 mb-4">
-              
-              <div className="flex-1 relative">
-                <div className="flex items-center justify-between mb-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider block" style={{ color: d.labelC }}>Material</span>
-                  {branchWarning && (
-                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded animate-pulse" style={{ backgroundColor: d.isDark ? "rgba(239,68,68,0.15)" : "#fee2e2", color: d.isDark ? "#fca5a5" : "#ef4444" }}>
-                      ⚠️ Select an Available Branch first
-                    </span>
-                  )}
-                </div>
-                
-                {/* Show an inline warning instead of a popup when no branch is selected yet */}
-                <div onClick={() => {
-                    if (form.branches.length === 0) {
-                        setBranchWarning(true);
-                        setTimeout(() => setBranchWarning(false), 2500);
-                        return;
-                    }
-                    setIsMaterialDropdownOpen(!isMaterialDropdownOpen);
-                  }}
-                  className="w-full px-3 py-2 text-sm border rounded-md outline-none flex items-center justify-between cursor-pointer transition-all h-[42px]"
-                  style={{ 
-                    borderColor: branchWarning ? "#ef4444" : (isMaterialDropdownOpen ? "#4ade80" : d.inputBdr), 
-                    backgroundColor: branchWarning ? (d.isDark ? "rgba(239,68,68,0.05)" : "#fef2f2") : d.inputBg, 
-                    boxShadow: branchWarning ? "0 0 0 2px rgba(239,68,68,0.15)" : (isMaterialDropdownOpen ? "0 0 0 2px rgba(74,222,128,0.18)" : "none") 
-                  }}>
-                  {selectedMaterial ? (
-                    <div className="flex items-center gap-2">
-                      <FallbackImage src={getProductImage(selectedMaterial)} fallbackSrc={PLACEHOLDER_IMAGE} className="w-6 h-6 rounded object-cover shadow-sm" style={{ border: `1px solid ${d.cardBdr}` }}/>
-                      <span className="font-semibold truncate" style={{ color: d.cellC }}>{selectedMaterial.name}</span>
-                    </div>
-                  ) : (
-                    <span style={{ color: branchWarning ? "#ef4444" : d.subC }}>
-                      {branchWarning ? "Branch required..." : "Select a material..."}
-                    </span>
-                  )}
-                  <svg className={`w-4 h-4 transition-transform ${isMaterialDropdownOpen ? "rotate-180" : ""}`} style={{ color: branchWarning ? "#ef4444" : d.subC }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="m19.5 8.25-7.5 7.5-7.5-7.5"/>
-                  </svg>
-                </div>
-
-                {isMaterialDropdownOpen && (
-                  <>
-                    <div className="fixed inset-0 z-40" onClick={() => setIsMaterialDropdownOpen(false)} />
-                    
-                    <div className="absolute left-0 right-0 top-[65px] z-50 rounded-lg border shadow-xl flex flex-col overflow-hidden"
-                      style={{ maxHeight: "320px", backgroundColor: d.modalBg, borderColor: d.inputBdr }}>
-                      
-                      {/* 🚀 NEW: Search Bar & Category Pills (Sticky Header) */}
-                      <div className="p-2 border-b space-y-2 relative z-20" style={{ backgroundColor: d.hdrBg, borderColor: d.divider }}>
-                        <input 
-                          type="text" 
-                          placeholder="Search materials..." 
-                          value={materialSearch} 
-                          onChange={e => setMaterialSearch(e.target.value)}
-                          className="w-full px-2.5 py-1.5 text-xs border rounded-md outline-none transition-colors"
-                          style={{ borderColor: d.inputBdr, backgroundColor: d.inputBg, color: d.inputTxt }}
-                          onFocus={e => e.target.style.borderColor = "#4ade80"}
-                          onBlur={e => e.target.style.borderColor = d.inputBdr}
-                        />
-                        <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-hide">
-                          {materialCategories.map(c => (
-                            <button 
-                              key={c} type="button"
-                              onClick={() => setMaterialCat(c)}
-                              className="px-2.5 py-1 text-[10px] font-bold rounded-full whitespace-nowrap transition-colors border"
-                              style={{ 
-                                backgroundColor: materialCat === c ? G : (d.isDark ? "#1e293b" : "#f1f5f9"), 
-                                borderColor: materialCat === c ? G : d.inputBdr,
-                                color: materialCat === c ? "white" : d.subC 
-                              }}>
-                              {c}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* Dropdown Lists */}
-                      <div className="overflow-y-auto flex-1 relative z-10 pb-2">
-                        {floralMaterials.length > 0 && (
-                          <>
-                            <div className="sticky top-0 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider z-10"
-                              style={{ backgroundColor: d.hdrBg, color: d.subC, borderBottom: `1px solid ${d.divider}` }}>
-                              🌸 Floral Materials
-                            </div>
-                            {floralMaterials.map(p => <MaterialDropdownRow key={p.id} p={p} />)}
-                          </>
-                        )}
-
-                        {nonFloralMaterials.length > 0 && (
-                          <>
-                            <div className="sticky top-0 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider z-10"
-                              style={{ 
-                                backgroundColor: d.hdrBg, color: d.subC, 
-                                borderTop: floralMaterials.length > 0 ? `1px solid ${d.divider}` : 'none', 
-                                borderBottom: `1px solid ${d.divider}` 
-                              }}>
-                              🎀 Non-Floral / Accessories
-                            </div>
-                            {nonFloralMaterials.map(p => <MaterialDropdownRow key={p.id} p={p} />)}
-                          </>
-                        )}
-
-                        {floralMaterials.length === 0 && nonFloralMaterials.length === 0 && (
-                           <p className="p-4 text-xs text-center font-medium" style={{ color: d.subC }}>
-                             No materials match your search.
-                           </p>
-                        )}
-                      </div>
-                    </div>
-                  </>
-                )}
-              </div>
-
-              <div className="w-20">
-                <span className="text-[10px] font-bold uppercase tracking-wider mb-1 block" style={{ color: d.labelC }}>Qty</span>
-                <input 
-                  type="number" 
-                  min="1" 
-                  value={compQty} 
-                  onChange={e => {
-                    if (e.target.value === "") {
-                      setCompQty("");
-                      return;
-                    }
-                    const val = parseInt(e.target.value, 10);
-                    setCompQty(val);
-                  }}
-                  onBlur={e => {
-                    if (e.target.value === "" || Number(e.target.value) < 1) {
-                      setCompQty(1);
-                    }
-                  }}
-                  className="w-full px-3 py-2 text-sm border rounded-md outline-none text-center h-[42px]"
-                  style={{ borderColor:d.inputBdr, backgroundColor:d.inputBg, color:d.inputTxt }} 
-                />
-              </div>
-              
-              <button type="button" onClick={handleAddCompositionItem}
-                disabled={!compSelection}
-                className="px-4 py-2 text-sm font-bold text-white rounded-md transition-all hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed mt-[18px]"
-                style={{ background:`linear-gradient(135deg,${DG},${G})`, height: "42px" }}>
-                Add
-              </button>
-            </div>
-
-            {form.composition.length > 0 && (
-              <div className="space-y-2 mt-4 pt-4" style={{ borderTop: `1px solid ${d.divider}` }}>
-                {form.composition.map((item) => {
-                  const stockState = recipeStockStatus(item, products, form.branches)
-                  const badgeStyle = recipeStockBadgeStyle(stockState.level, d.isDark)
-                  return (
-                  <div key={item.product_id} className="flex items-center justify-between p-2 rounded-lg border" style={{ backgroundColor: d.cardBg, borderColor: stockState.level === "ok" ? d.cardBdr : badgeStyle.borderColor }}>
-                    <div className="flex items-center gap-3">
-                      <input 
-                        type="number" 
-                        min="1"
-                        value={item.quantity}
-                        onChange={(e) => handleUpdateCompositionQty(item.product_id, e.target.value)}
-                        onBlur={(e) => {
-                          if (e.target.value === "") {
-                             handleUpdateCompositionQty(item.product_id, 1);
-                          }
-                        }}
-                        className="w-12 h-8 rounded-md text-center text-xs font-bold border"
-                        style={{ backgroundColor: `${G}15`, color: G, borderColor: G }}
-                      />
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-sm font-semibold" style={{ color: d.cellC }}>{item.name}</span>
-                          <span className="px-2 py-0.5 rounded-full border text-[10px] font-bold uppercase tracking-wide" style={badgeStyle}>
-                            {stockState.label}
-                          </span>
-                        </div>
-                        {stockState.detail && (
-                          <p className="text-[11px] mt-1" style={{ color: badgeStyle.color }}>{stockState.detail}</p>
-                        )}
-                      </div>
-                    </div>
-
-                    <button type="button" onClick={() => handleRemoveCompositionItem(item.product_id)} className="p-2 text-red-500 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors">
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
-                    </button>
-                  </div>
-                )})}
-              </div>
-            )}
           </div>
 
           <div className="p-4 rounded-xl mb-4" style={{ backgroundColor: d.isDark ? "rgba(255,255,255,0.02)" : "#f8fafc", border: `1px solid ${d.inputBdr}` }}>
@@ -1214,54 +746,13 @@ function EditProductModal({ product, onClose, onSave, categories, products = [] 
     });
   };
 
-  const updateCompositionAndPrice = (newComposition) => {
-    setForm(prev => {
-      let totalMaterialCost = 0;
-      newComposition.forEach(compItem => {
-        const material = products.find(p => p.id === compItem.product_id);
-        const cost = parseFloat(material?.cost_per_unit || material?.base_price || 0);
-        const qty = parseInt(compItem.quantity) || 0;
-        totalMaterialCost += (cost * qty);
-      });
-
-      const next = { ...prev, composition: newComposition };
-      
-      // 🚀 THE FIX: Always set the base price, even if it drops to 0
-      next.basePrice = totalMaterialCost > 0 ? totalMaterialCost.toFixed(2) : "";
-      
-      const base = totalMaterialCost;
-      const labor = parseFloat(next.laborCost) || 0;
-      const markup = parseFloat(next.markupPercentage) || 0;
-      const totalCost = base + labor;
-      
-      // Also reset the final price if the total cost drops to 0
-      next.price = totalCost > 0 ? (totalCost + (totalCost * (markup / 100))).toFixed(2) : "";
-      
-      return next;
-    });
-  };
-
-  const [compSelection, setCompSelection] = useState("");
-  const [compQty, setCompQty] = useState(1);
-  const [isMaterialDropdownOpen, setIsMaterialDropdownOpen] = useState(false);
-  const [materialSearch, setMaterialSearch] = useState("");
-  const [materialCat, setMaterialCat] = useState("All");
   const [errors, setErrors] = useState({})
   const [isUploading, setUploading] = useState(false)
   const [removeImage, setRemoveImage] = useState(false)
   const [lightboxSrc, setLightboxSrc] = useState(null)
   const [isSaving, setIsSaving] = useState(false)
-  const [careTipInput, setCareTipInput] = useState("")
   const backdropMouseDownRef = useRef(false)
   const set = key => val => setForm(f=>({...f,[key]:val}))
-
-  const addCareTip = () => {
-    const t = careTipInput.trim()
-    if (!t) return
-    setForm(f => ({ ...f, careGuide: [...f.careGuide, t] }))
-    setCareTipInput("")
-  }
-  const removeCareTip = idx => setForm(f => ({ ...f, careGuide: f.careGuide.filter((_, i) => i !== idx) }))
 
   useEffect(() => {
     document.body.style.overflow = "hidden";
@@ -1316,38 +807,6 @@ function EditProductModal({ product, onClose, onSave, categories, products = [] 
         return { ...prev, occasions: [...prev.occasions, occasion] };
       }
     });
-  };
-
-  const handleAddCompositionItem = () => {
-    if (!compSelection || compQty <= 0) return;
-    const material = products.find(p => p.id === compSelection);
-    if (!material) return;
-    if (form.composition.some(item => item.product_id === material.id)) {
-      alert("This material is already in the recipe!");
-      return;
-    }
-    
-    const newComp = [
-      ...form.composition, 
-      { product_id: material.id, name: material.name, quantity: compQty }
-    ];
-    updateCompositionAndPrice(newComp);
-    setCompSelection("");
-    setCompQty(1);
-  };
-
-  const handleRemoveCompositionItem = (idToRemove) => {
-    const newComp = form.composition.filter(item => item.product_id !== idToRemove);
-    updateCompositionAndPrice(newComp);
-  };
-
-  const handleUpdateCompositionQty = (productId, newQty) => {
-    const newComp = form.composition.map(item => 
-      item.product_id === productId 
-        ? { ...item, quantity: newQty === "" ? "" : parseInt(newQty) } 
-        : item
-    );
-    updateCompositionAndPrice(newComp);
   };
 
   const handleUpload = async (e) => {
@@ -1420,62 +879,6 @@ function EditProductModal({ product, onClose, onSave, categories, products = [] 
 
   const previewUrl = removeImage ? "" : (form.image_url || getProductImage(product))
   
-  const isMaterialAvailableInSelectedBranches = (p) => {
-    if (form.branches.length === 0) return false;
-    return form.branches.every(b => !p.branches || p.branches.length === 0 || p.branches.includes(b));
-  };
-  const isFloral = (p) => {
-    // Checks both the database field (product_group) and the form field (group), plus category keywords
-    const g = (p.product_group || p.group || "").toLowerCase();
-    const c = (p.category || "").toLowerCase();
-    return g === 'floral' || c.includes('flower') || c.includes('rose') || c.includes('bouquet');
-  };
-
-  const availableMaterials = products.filter(p =>
-    isRecipeMaterialProduct(p, product.id) && isMaterialAvailableInSelectedBranches(p)
-  );
-
-  const materialCategories = ["All", ...Array.from(new Set(availableMaterials.map(p => 
-    p.category ? p.category.charAt(0).toUpperCase() + p.category.slice(1) : ""
-  ).filter(Boolean)))];
-
-  const filteredMaterials = availableMaterials.filter(p => {
-    const matchSearch = p.name.toLowerCase().includes(materialSearch.toLowerCase());
-    const matchCat = materialCat === "All" || (p.category?.toLowerCase() === materialCat.toLowerCase());
-    return matchSearch && matchCat;
-  });
-
-  const floralMaterials = filteredMaterials.filter(isFloral);
-  const nonFloralMaterials = filteredMaterials.filter(p => !isFloral(p));
-  const selectedMaterial = products.find(p => p.id === compSelection);
-
-  const MaterialDropdownRow = ({ p }) => {
-    const branchStock = materialStockForBranches(p, form.branches);
-    const isOut = branchStock === 0;
-    const isLow = branchStock > 0 && branchStock <= 5;
-    return (
-      <div 
-        onClick={() => {
-          if (isOut) return;
-          setCompSelection(p.id);
-          setIsMaterialDropdownOpen(false);
-        }}
-        className={`flex items-center gap-3 px-3 py-2.5 cursor-pointer transition-colors ${isOut ? "opacity-50" : ""}`}
-        style={{ borderBottom: `1px solid ${d.divider}`, backgroundColor: isOut ? (d.isDark ? "#0f172a" : "#f9fafb") : "transparent" }}
-        onMouseEnter={e => !isOut && (e.currentTarget.style.backgroundColor = d.rowHov)}
-        onMouseLeave={e => !isOut && (e.currentTarget.style.backgroundColor = "transparent")}
-      >
-        <FallbackImage src={getProductImage(p)} fallbackSrc={PLACEHOLDER_IMAGE} className="w-8 h-8 rounded object-cover shadow-sm" style={{ border: `1px solid ${d.cardBdr}` }} />
-        <div className="flex-1 min-w-0">
-          <p className="text-sm font-semibold truncate" style={{ color: d.cellC }}>{p.name}</p>
-          <p className="text-[10px] uppercase font-bold mt-0.5 truncate" style={{ color: isOut ? "#ef4444" : isLow ? "#d97706" : "#16a34a" }}>
-            {isOut ? "Out of Stock" : isLow ? `Low Stock (${branchStock})` : `${branchStock} Available`}
-          </p>
-        </div>
-      </div>
-    )
-  }
-
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center px-4"
       style={{ backgroundColor:d.overlayBg, backdropFilter:"blur(4px)", WebkitBackdropFilter:"blur(4px)", zIndex:9999, top:0, left:0, width:"100vw", height:"100vh" }}
@@ -1589,50 +992,6 @@ function EditProductModal({ product, onClose, onSave, categories, products = [] 
             <MTextarea value={form.description} onChange={set("description")} placeholder="Brief description..." d={d}/>
           </div>
 
-          {/* CARE GUIDE */}
-          <div className="p-4 rounded-xl" style={{ backgroundColor: d.isDark ? "rgba(255,255,255,0.02)" : "#f8fafc", border: `1px solid ${d.inputBdr}` }}>
-            <div className="flex items-center gap-2 mb-1.5">
-              <svg className="w-4 h-4" style={{ color: d.accentG }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25"/>
-              </svg>
-              <MLabel d={d}>Care Guide <span style={{ color: d.subC, fontWeight: 400 }}>(optional)</span></MLabel>
-            </div>
-            <p className="text-xs mb-3" style={{ color: d.subC }}>
-              Add care tips one at a time. Each tip appears as its own card under the <strong>Care Guide</strong> tab on the product page.
-            </p>
-            <div className="flex items-start gap-2">
-              <input type="text" value={careTipInput} onChange={e => setCareTipInput(e.target.value)}
-                onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); addCareTip() } }}
-                placeholder="e.g. Replace water every 1-2 days"
-                className="flex-1 px-3 py-2.5 text-sm border rounded-md outline-none transition-all"
-                style={{ borderColor:d.inputBdr, backgroundColor:d.inputBg, color:d.inputTxt }}
-                onFocus={e => { e.target.style.borderColor="#4ade80"; e.target.style.boxShadow="0 0 0 2px rgba(74,222,128,0.18)" }}
-                onBlur={e => { e.target.style.borderColor=d.inputBdr; e.target.style.boxShadow="none" }}/>
-              <button type="button" onClick={addCareTip} disabled={!careTipInput.trim()}
-                className="px-4 py-2.5 text-sm font-bold text-white rounded-md transition-all hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0"
-                style={{ background:`linear-gradient(135deg,${DG},${G})` }}>
-                Add
-              </button>
-            </div>
-            {form.careGuide.length > 0 && (
-              <div className="space-y-2 mt-3">
-                {form.careGuide.map((tip, idx) => (
-                  <div key={idx} className="flex items-center justify-between gap-2 p-2.5 rounded-lg border" style={{ backgroundColor: d.cardBg, borderColor: d.cardBdr }}>
-                    <div className="flex items-center gap-2 min-w-0">
-                      <svg className="w-4 h-4 flex-shrink-0" style={{ color: d.accentG }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7"/>
-                      </svg>
-                      <span className="text-sm truncate" style={{ color: d.cellC }}>{tip}</span>
-                    </div>
-                    <button type="button" onClick={() => removeCareTip(idx)} className="p-1.5 text-red-500 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors flex-shrink-0">
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12"/></svg>
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
           {/* 🚀 NEW: Read-Only Dynamic Stock & Availability Panel */}
           {(() => {
             const isComposite = form.composition.length > 0;
@@ -1730,202 +1089,6 @@ function EditProductModal({ product, onClose, onSave, categories, products = [] 
                <p className="text-xs text-red-500 mt-2 font-semibold">Please select at least one branch.</p>
             )}
             {errors.branches && <p className="text-xs text-red-500 mt-2 font-bold p-2 bg-red-50 rounded-md border border-red-200 dark:bg-red-900/20 dark:border-red-800/30">{errors.branches}</p>}
-          </div>
-
-          <div className="mt-6 p-4 rounded-xl" style={{ backgroundColor: d.isDark ? "rgba(255,255,255,0.02)" : "#f8fafc", border: `1px solid ${d.inputBdr}` }}>
-            <MLabel d={d}>Arrangement Recipe (Optional)</MLabel>
-            <p className="text-xs mb-4" style={{ color: d.subC }}>
-              If this product is made of other items (like stems and vases), add them here. <strong>Base Cost will automatically calculate.</strong>
-            </p>
-
-            <div className="flex items-start gap-2 mb-4">
-              
-              <div className="flex-1 relative">
-                <div className="flex items-center justify-between mb-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider block" style={{ color: d.labelC }}>Material</span>
-                  {branchWarning && (
-                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded animate-pulse" style={{ backgroundColor: d.isDark ? "rgba(239,68,68,0.15)" : "#fee2e2", color: d.isDark ? "#fca5a5" : "#ef4444" }}>
-                      ⚠️ Select an Available Branch first
-                    </span>
-                  )}
-                </div>
-                
-                {/* Show an inline warning instead of a popup when no branch is selected yet */}
-                <div onClick={() => {
-                    if (form.branches.length === 0) {
-                        setBranchWarning(true);
-                        setTimeout(() => setBranchWarning(false), 2500);
-                        return;
-                    }
-                    setIsMaterialDropdownOpen(!isMaterialDropdownOpen);
-                  }}
-                  className="w-full px-3 py-2 text-sm border rounded-md outline-none flex items-center justify-between cursor-pointer transition-all h-[42px]"
-                  style={{ 
-                    borderColor: branchWarning ? "#ef4444" : (isMaterialDropdownOpen ? "#4ade80" : d.inputBdr), 
-                    backgroundColor: branchWarning ? (d.isDark ? "rgba(239,68,68,0.05)" : "#fef2f2") : d.inputBg, 
-                    boxShadow: branchWarning ? "0 0 0 2px rgba(239,68,68,0.15)" : (isMaterialDropdownOpen ? "0 0 0 2px rgba(74,222,128,0.18)" : "none") 
-                  }}>
-                  {selectedMaterial ? (
-                    <div className="flex items-center gap-2">
-                      <FallbackImage src={getProductImage(selectedMaterial)} fallbackSrc={PLACEHOLDER_IMAGE} className="w-6 h-6 rounded object-cover shadow-sm" style={{ border: `1px solid ${d.cardBdr}` }}/>
-                      <span className="font-semibold truncate" style={{ color: d.cellC }}>{selectedMaterial.name}</span>
-                    </div>
-                  ) : (
-                    <span style={{ color: branchWarning ? "#ef4444" : d.subC }}>
-                      {branchWarning ? "Branch required..." : "Select a material..."}
-                    </span>
-                  )}
-                  <svg className={`w-4 h-4 transition-transform ${isMaterialDropdownOpen ? "rotate-180" : ""}`} style={{ color: branchWarning ? "#ef4444" : d.subC }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="m19.5 8.25-7.5 7.5-7.5-7.5"/>
-                  </svg>
-                </div>
-
-                {isMaterialDropdownOpen && (
-                  <>
-                    <div className="fixed inset-0 z-40" onClick={() => setIsMaterialDropdownOpen(false)} />
-                    
-                    <div className="absolute left-0 right-0 top-[65px] z-50 rounded-lg border shadow-xl flex flex-col overflow-hidden"
-                      style={{ maxHeight: "320px", backgroundColor: d.modalBg, borderColor: d.inputBdr }}>
-                      
-                      {/* 🚀 NEW: Search Bar & Category Pills (Sticky Header) */}
-                      <div className="p-2 border-b space-y-2 relative z-20" style={{ backgroundColor: d.hdrBg, borderColor: d.divider }}>
-                        <input 
-                          type="text" 
-                          placeholder="Search materials..." 
-                          value={materialSearch} 
-                          onChange={e => setMaterialSearch(e.target.value)}
-                          className="w-full px-2.5 py-1.5 text-xs border rounded-md outline-none transition-colors"
-                          style={{ borderColor: d.inputBdr, backgroundColor: d.inputBg, color: d.inputTxt }}
-                          onFocus={e => e.target.style.borderColor = "#4ade80"}
-                          onBlur={e => e.target.style.borderColor = d.inputBdr}
-                        />
-                        <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-hide">
-                          {materialCategories.map(c => (
-                            <button 
-                              key={c} type="button"
-                              onClick={() => setMaterialCat(c)}
-                              className="px-2.5 py-1 text-[10px] font-bold rounded-full whitespace-nowrap transition-colors border"
-                              style={{ 
-                                backgroundColor: materialCat === c ? G : (d.isDark ? "#1e293b" : "#f1f5f9"), 
-                                borderColor: materialCat === c ? G : d.inputBdr,
-                                color: materialCat === c ? "white" : d.subC 
-                              }}>
-                              {c}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* Dropdown Lists */}
-                      <div className="overflow-y-auto flex-1 relative z-10 pb-2">
-                        {floralMaterials.length > 0 && (
-                          <>
-                            <div className="sticky top-0 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider z-10"
-                              style={{ backgroundColor: d.hdrBg, color: d.subC, borderBottom: `1px solid ${d.divider}` }}>
-                              🌸 Floral Materials
-                            </div>
-                            {floralMaterials.map(p => <MaterialDropdownRow key={p.id} p={p} />)}
-                          </>
-                        )}
-
-                        {nonFloralMaterials.length > 0 && (
-                          <>
-                            <div className="sticky top-0 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider z-10"
-                              style={{ 
-                                backgroundColor: d.hdrBg, color: d.subC, 
-                                borderTop: floralMaterials.length > 0 ? `1px solid ${d.divider}` : 'none', 
-                                borderBottom: `1px solid ${d.divider}` 
-                              }}>
-                              🎀 Non-Floral / Accessories
-                            </div>
-                            {nonFloralMaterials.map(p => <MaterialDropdownRow key={p.id} p={p} />)}
-                          </>
-                        )}
-
-                        {floralMaterials.length === 0 && nonFloralMaterials.length === 0 && (
-                           <p className="p-4 text-xs text-center font-medium" style={{ color: d.subC }}>
-                             No materials match your search.
-                           </p>
-                        )}
-                      </div>
-                    </div>
-                  </>
-                )}
-              </div>
-
-              <div className="w-20">
-                <span className="text-[10px] font-bold uppercase tracking-wider mb-1 block" style={{ color: d.labelC }}>Qty</span>
-                <input 
-                  type="number" 
-                  min="1" 
-                  value={compQty} 
-                  onChange={e => {
-                    if (e.target.value === "") {
-                      setCompQty("");
-                      return;
-                    }
-                    const val = parseInt(e.target.value, 10);
-                    setCompQty(val);
-                  }}
-                  onBlur={e => {
-                    if (e.target.value === "" || Number(e.target.value) < 1) {
-                      setCompQty(1);
-                    }
-                  }}
-                  className="w-full px-3 py-2 text-sm border rounded-md outline-none text-center h-[42px]"
-                  style={{ borderColor:d.inputBdr, backgroundColor:d.inputBg, color:d.inputTxt }} 
-                />
-              </div>
-              
-              <button type="button" onClick={handleAddCompositionItem}
-                disabled={!compSelection}
-                className="px-4 py-2 text-sm font-bold text-white rounded-md transition-all hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed mt-[18px]"
-                style={{ background:`linear-gradient(135deg,${DG},${G})`, height: "42px" }}>
-                Add
-              </button>
-            </div>
-
-            {form.composition.length > 0 && (
-              <div className="space-y-2 mt-4 pt-4" style={{ borderTop: `1px solid ${d.divider}` }}>
-                {form.composition.map((item) => {
-                  const stockState = recipeStockStatus(item, products, form.branches)
-                  const badgeStyle = recipeStockBadgeStyle(stockState.level, d.isDark)
-                  return (
-                  <div key={item.product_id} className="flex items-center justify-between p-2 rounded-lg border" style={{ backgroundColor: d.cardBg, borderColor: stockState.level === "ok" ? d.cardBdr : badgeStyle.borderColor }}>
-                    <div className="flex items-center gap-3">
-                      <input 
-                        type="number" 
-                        min="1"
-                        value={item.quantity}
-                        onChange={(e) => handleUpdateCompositionQty(item.product_id, e.target.value)}
-                        onBlur={(e) => {
-                          if (e.target.value === "") {
-                             handleUpdateCompositionQty(item.product_id, 1);
-                          }
-                        }}
-                        className="w-12 h-8 rounded-md text-center text-xs font-bold border"
-                        style={{ backgroundColor: `${G}15`, color: G, borderColor: G }}
-                      />
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-sm font-semibold" style={{ color: d.cellC }}>{item.name}</span>
-                          <span className="px-2 py-0.5 rounded-full border text-[10px] font-bold uppercase tracking-wide" style={badgeStyle}>
-                            {stockState.label}
-                          </span>
-                        </div>
-                        {stockState.detail && (
-                          <p className="text-[11px] mt-1" style={{ color: badgeStyle.color }}>{stockState.detail}</p>
-                        )}
-                      </div>
-                    </div>
-
-                    <button type="button" onClick={() => handleRemoveCompositionItem(item.product_id)} className="p-2 text-red-500 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors">
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
-                    </button>
-                  </div>
-                )})}
-              </div>
-            )}
           </div>
 
           <div className="p-4 rounded-xl mb-4" style={{ backgroundColor: d.isDark ? "rgba(255,255,255,0.02)" : "#f8fafc", border: `1px solid ${d.inputBdr}` }}>
@@ -2448,8 +1611,8 @@ export default function AdminProducts({ onNavigate }) {
 
       {/* Stat cards */}
       <div className={`flex flex-wrap gap-3 items-stretch ${entered ? "" : "products-rise"}`} style={{ animationDelay: "0.18s" }}>
-        <div className="rounded-xl p-5 relative overflow-hidden flex flex-col justify-between transition-all duration-200"
-          style={{ flex:"1 0 200px", maxWidth:"300px", background:"linear-gradient(135deg,#0a4a34 0%,#1a7040 60%,#2E8B34 100%)", boxShadow:"0 4px 16px rgba(12,87,62,0.28)" }}
+        <div className="rounded-xl p-5 relative overflow-hidden flex flex-col justify-between transition-all duration-200 sm:max-w-[300px]"
+          style={{ flex:"1 0 200px", background:"linear-gradient(135deg,#0a4a34 0%,#1a7040 60%,#2E8B34 100%)", boxShadow:"0 4px 16px rgba(12,87,62,0.28)" }}
           onMouseEnter={e=>{e.currentTarget.style.transform="translateY(-1px)";e.currentTarget.style.boxShadow="0 8px 24px rgba(12,87,62,0.36)"}}
           onMouseLeave={e=>{e.currentTarget.style.transform="";e.currentTarget.style.boxShadow="0 4px 16px rgba(12,87,62,0.28)"}}>
           <div className="absolute inset-0 opacity-5" style={{ backgroundImage:"radial-gradient(circle at 80% 20%,white 1px,transparent 1px)", backgroundSize:"20px 20px" }}/>
@@ -2466,8 +1629,8 @@ export default function AdminProducts({ onNavigate }) {
           </button>
         </div>
 
-        <div className="rounded-xl p-5 relative overflow-hidden flex flex-col justify-between transition-all duration-200"
-          style={{ flex:"1 0 180px", maxWidth:"260px", backgroundColor:d.cardBg, border:`1px solid ${d.cardBdr}`, boxShadow:d.cardShdw }}
+        <div className="rounded-xl p-5 relative overflow-hidden flex flex-col justify-between transition-all duration-200 sm:max-w-[260px]"
+          style={{ flex:"1 0 180px", backgroundColor:d.cardBg, border:`1px solid ${d.cardBdr}`, boxShadow:d.cardShdw }}
           onMouseEnter={e=>{e.currentTarget.style.transform="translateY(-1px)"}} onMouseLeave={e=>{e.currentTarget.style.transform=""}}>
           <div className="absolute top-0 left-0 right-0 h-0.5 rounded-t-xl" style={{ backgroundColor:"#ef4444", opacity:0.7 }}/>
           <div>

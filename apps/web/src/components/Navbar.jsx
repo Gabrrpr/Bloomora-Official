@@ -6,6 +6,7 @@ import { getCartCount, getCart, getCachedCart } from "../utils/cart.js";
 import { api } from "../services/api.js";
 import { VIBER_DISPLAY, VIBER_URL, openSiteChat, CUSTOM_BOUQUET_PREFILL } from "../utils/shopContact";
 import estingsLogo from "../assets/EstingsLogo.svg";
+import { NavPopoverStyles, ShopMegaMenu, HelpMenu, CartPreview, NotificationsPanel, AccountMenu, MakeItPersonalMenu, CustomizationComingSoon } from "./navbar/NavPopovers.jsx";
 import estingsText from "../assets/Estings.svg";
 
 
@@ -310,58 +311,13 @@ const MIP_OPTIONS = [
   { page:"ai-gallery", icon:<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}><path strokeLinecap="round" strokeLinejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>, label:"See Examples", desc:"Browse arrangements made by our team for inspiration.", accent:"#d97706", accentBg:"#fffbeb" },
 ];
 
-function MakeItPersonalPopout({ onNavigate, onClose, isCustomizationEnabled }) {
-  const { isDark } = useTheme();
-  const bg     = isDark ? "#1a2332" : "white";
-  const bdr    = isDark ? "#2d3748" : "#e9f5ea";
-  const divBdr = isDark ? "#2d3748" : "#f0fdf4";
-  const hoverBg = (accent) =>
-    isDark ? `${accent}22` : MIP_OPTIONS.find(o => o.accent === accent)?.accentBg || "#f9fafb";
-
+function MakeItPersonalPopout({ onNavigate, onClose }) {
   return (
     <>
-      <style>{`@keyframes mipSlideDown { from { opacity:0; transform:translateY(-8px) scale(0.98); } to { opacity:1; transform:translateY(0) scale(1); } }`}</style>
+      {/* Invisible bridge so the pointer can travel from the button to the menu. */}
       <div className="absolute" style={{ top:"100%", left:0, right:0, height:"14px", zIndex:49 }}/>
-      <div className="absolute z-50" style={{ top:"calc(100% + 10px)", right:0, animation:"mipSlideDown 0.22s cubic-bezier(0.34,1.56,0.64,1) both", filter:"drop-shadow(0 16px 40px rgba(0,0,0,0.13))" }}>
-        <div className="absolute" style={{ right:"20px", top:"-7px", width:0, height:0, borderLeft:"7px solid transparent", borderRight:"7px solid transparent", borderBottom:`7px solid ${bg}`, filter:"drop-shadow(0 -2px 2px rgba(0,0,0,0.05))" }}/>
-        <div className="overflow-hidden" style={{ borderRadius:"16px", border:`1px solid ${bdr}`, width:"280px", backgroundColor:bg }}>
-          <div className="px-4 pt-4 pb-3" style={{ borderBottom:`1px solid ${divBdr}` }}>
-            <div className="flex items-center gap-2">
-              <div className="w-6 h-6 rounded-md flex items-center justify-center" style={{ background:"linear-gradient(135deg,#2E8B34,#0C573E)" }}>
-                <svg className="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"/></svg>
-              </div>
-              <p className="text-xs font-bold uppercase tracking-widest" style={{ color: isDark ? "#d1d5db" : "#374151" }}>Make it Personal</p>
-            </div>
-            <p className="text-xs mt-1.5 leading-relaxed" style={{ color: isDark ? "#9ca3af" : "#9ca3af" }}>Choose how you'd like to create your perfect arrangement.</p>
-          </div>
-          <div className="py-2">
-            {MIP_OPTIONS.map((opt, i) => {
-              const isOptionLocked = !isCustomizationEnabled && opt.page !== "ai-gallery";
-              return (
-                <button key={opt.page}
-                  disabled={isOptionLocked}
-                  onClick={(e) => { e.stopPropagation(); if (!isOptionLocked) { onNavigate(opt.page); onClose(); } }}
-                  className="w-full flex items-start gap-3 px-4 py-3 text-left transition-all group relative"
-                  style={{
-                    borderBottom: i < MIP_OPTIONS.length - 1 ? `1px solid ${divBdr}` : "none",
-                    backgroundColor: "transparent",
-                    opacity: isOptionLocked ? 0.45 : 1,
-                    cursor: isOptionLocked ? "not-allowed" : "pointer"
-                  }}
-                  onMouseEnter={e => { if (!isOptionLocked) e.currentTarget.style.backgroundColor = hoverBg(opt.accent); }}
-                  onMouseLeave={e => { if (!isOptionLocked) e.currentTarget.style.backgroundColor = "transparent"; }}>
-                  <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 mt-0.5 transition-all group-hover:scale-110"
-                    style={{ backgroundColor: isDark ? `${opt.accent}22` : opt.accentBg, color: isOptionLocked ? "#9ca3af" : opt.accent, border:`1.5px solid ${opt.accent}33` }}>{opt.icon}</div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold leading-snug" style={{ color: isDark ? "#e5e7eb" : "#111827" }}>{opt.label}</p>
-                    <p className="text-xs mt-0.5 leading-relaxed" style={{ color: isDark ? "#9ca3af" : "#6b7280" }}>{opt.desc}</p>
-                  </div>
-                  {!isOptionLocked && <svg className="w-3.5 h-3.5 flex-shrink-0 mt-1.5 transition-all group-hover:translate-x-0.5" style={{ color:opt.accent }} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M9 5l7 7-7 7"/></svg>}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+      <div className="absolute z-50" style={{ top:"calc(100% + 10px)", right:0 }}>
+        <MakeItPersonalMenu options={MIP_OPTIONS} onNavigate={onNavigate} onClose={onClose} />
       </div>
     </>
   );
@@ -435,197 +391,6 @@ function PromoCarousel({ onNavigate, leftSlot, promos }) {
   );
 }
 
-
-function DropdownMenu({ items, categories, onNavigate, onClose }) {
-  const { isDark } = useTheme();
-  const dropStyle = {
-    backgroundColor: isDark ? "#1a2332" : "white",
-    border: `1px solid ${isDark ? "#2d3748" : "#e5e7eb"}`,
-    borderRadius:"12px",
-    boxShadow: isDark ? "0 12px 32px rgba(0,0,0,0.5)" : "0 12px 32px rgba(0,0,0,0.10)",
-    animation:"dropIn 0.18s cubic-bezier(0.4,0,0.2,1) forwards",
-  };
-  const itemHover = (e, on) => {
-    e.currentTarget.style.backgroundColor = on ? (isDark ? VIBRANT_GREEN : VIBRANT_GREEN) : "transparent";
-    e.currentTarget.style.color = on ? "white" : (isDark ? "#d1d5db" : "#4b5563");
-  };
-  const headingGreen = isDark ? "#4ade80" : SITE_GREEN;
-
-  if (categories) {
-    return (
-      <div className="absolute top-full left-0 mt-2 z-50 overflow-hidden" style={{ ...dropStyle, minWidth:"400px" }}>
-        <div className="flex" style={{ borderTop:"none" }}>
-          {categories.map((cat, ci) => (
-            <div key={cat.heading} className="flex-1 py-3" style={{ borderRight: ci < categories.length-1 ? `1px solid ${isDark?"#2d3748":"#f3f4f6"}` : "none" }}>
-
-              <button onClick={(e) => { e.stopPropagation(); if (cat.headingPage && onNavigate) onNavigate(cat.headingPage, cat.headingParam); onClose?.(); }}
-                className="w-full text-left px-4 pb-2 text-xs font-bold uppercase tracking-widest transition-colors hover:underline"
-                style={{ color:headingGreen, backgroundColor:"transparent", border:"none" }}>
-                {cat.heading}
-              </button>
-
-              {cat.items.map(item => (
-                <button key={item.label} onClick={(e) => { e.stopPropagation(); if (item.page && onNavigate) onNavigate(item.page, item.param); onClose?.(); }}
-                  className="w-full text-left px-4 py-2 text-sm transition-all duration-150 capitalize"
-                  style={{ color: isDark ? "#d1d5db" : "#4b5563" }}
-                  onMouseEnter={e => itemHover(e, true)}
-                  onMouseLeave={e => itemHover(e, false)}>{item.label}</button>
-              ))}
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  }
-  return (
-    <div className="absolute top-full left-0 mt-2 z-50 min-w-[190px] overflow-hidden" style={dropStyle}>
-      {items.map(item => (
-        <button key={item.label} onClick={(e) => { e.stopPropagation(); if (item.occasion) { localStorage.setItem("bloomora_active_occasion", item.occasion); onNavigate?.("shop"); } else if (item.page && onNavigate) onNavigate(item.page, item.param); onClose?.(); }}
-          className="w-full text-left px-4 py-2.5 text-sm first:rounded-t-xl last:rounded-b-xl transition-all duration-150 capitalize"
-          style={{ color: isDark ? "#d1d5db" : "#4b5563" }}
-          onMouseEnter={e => itemHover(e, true)}
-          onMouseLeave={e => itemHover(e, false)}>{item.label}</button>
-      ))}
-    </div>
-  );
-}
-
-function CartDropdown({ cartCount, onNavigate, navBottom }) {
-  const { isDark } = useTheme();
-  const [cartItems, setCartItems] = useState(getCachedCart());
-  useEffect(() => {
-    let active = true;
-    getCart().then(items => active && setCartItems(items)).catch(() => {});
-    const update = event => setCartItems(event.detail?.items || getCachedCart());
-    window.addEventListener("bloomora:cart-updated", update);
-    return () => {
-      active = false;
-      window.removeEventListener("bloomora:cart-updated", update);
-    };
-  }, []);
-  // The parent count can lag behind the cart request. Derive the dropdown's
-  // visible state from the items it actually loaded so a stale 0 cannot show
-  // an empty-cart message while still rendering a non-zero subtotal.
-  const loadedCartCount = getCartCount(cartItems);
-  const subtotal = cartItems.reduce((s, i) => s + Number(i.totalPrice ?? i.price ?? 0)*(i.qty||1), 0);
-  const bg  = isDark ? "#1a2332" : "white";
-  const bdr = isDark ? "#2d3748" : "#e5e7eb";
-  const textPrimary   = isDark ? "#e5e7eb" : "#111827";
-  const textSecondary = isDark ? "#9ca3af" : "#6b7280";
-  const footerBg = isDark ? "#0f172a" : "#f9fafb";
-  return (
-    <div className="cart-dropdown z-[100001] overflow-hidden"
-      style={{ "--nav-bottom": `${navBottom}px`, backgroundColor:bg, border:`1px solid ${bdr}`, borderRadius:"14px", boxShadow: isDark?"0 12px 32px rgba(0,0,0,0.4)":"0 12px 32px rgba(0,0,0,0.12)", animation:"dropIn 0.18s cubic-bezier(0.4,0,0.2,1) forwards" }}>
-      <style>{`
-        /* Mobile: fixed overlay with a 1rem gutter each side, pinned below the
-           measured navbar bottom so it never clips off-screen. Desktop: normal
-           dropdown anchored under the cart icon. */
-        .cart-dropdown {
-          position: fixed;
-          top: calc(var(--nav-bottom) + 8px);
-          left: 1rem;
-          right: 1rem;
-          width: auto;
-          max-width: 360px;
-          margin-left: auto;
-        }
-        @media (min-width: 640px) {
-          .cart-dropdown {
-            position: absolute;
-            top: 100%;
-            margin-top: 0.5rem;
-            left: auto;
-            right: 0;
-            width: 18rem;
-          }
-        }
-      `}</style>
-      <div className="flex items-center justify-between px-4 py-3" style={{ borderBottom:`1px solid ${bdr}` }}>
-        <span className="text-sm font-semibold" style={{ color:textPrimary }}>Your Cart</span>
-        <span className="text-xs font-bold px-2 py-0.5 rounded-full text-white" style={{ backgroundColor:loadedCartCount>0?"#e11d48":"#9ca3af" }}>{loadedCartCount}</span>
-      </div>
-      {loadedCartCount===0?(
-        <div className="px-4 py-8 text-center">
-          <div className="w-11 h-11 rounded-full flex items-center justify-center mx-auto mb-3" style={{ backgroundColor: isDark?"#1e293b":"#f3f4f6" }}>
-            <svg className="w-5 h-5" style={{ color:textSecondary }} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="1.5"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 10.5V6a3.75 3.75 0 10-7.5 0v4.5m11.356-1.993 1.263 12c.07.665-.45 1.243-1.119 1.243H4.25a1.125 1.125 0 01-1.12-1.243l1.264-12A1.125 1.125 0 015.513 7.5h12.974c.576 0 1.059.435 1.119 1.007Z"/></svg>
-          </div>
-          <p className="text-sm font-medium mb-1" style={{ color:textPrimary }}>Your cart is empty</p>
-          <p className="text-xs" style={{ color:textSecondary }}>Browse our collection and add something you love.</p>
-        </div>
-      ):(
-        <div className="max-h-48 overflow-y-auto">
-          {cartItems.slice(0,4).map((item,idx)=>(
-            <div key={`${item.id}-${idx}`} className="flex items-center gap-3 px-4 py-2.5" style={{ borderBottom:`1px solid ${isDark?"#374151":"#f9fafb"}` }}>
-              <div className="w-10 h-10 rounded-lg overflow-hidden flex-shrink-0" style={{ border:`1px solid ${bdr}` }}>{item.img?<img src={item.img} alt={item.name} className="w-full h-full object-cover"/>:<div className="w-full h-full" style={{ backgroundColor: isDark?"#374151":"#fdf2f8" }}/>}</div>
-              <div className="flex-1 min-w-0">
-                <p className="text-xs font-medium truncate" style={{ color:textPrimary }}>{item.name}</p>
-                <p className="text-[11px]" style={{ color:textSecondary }}>Qty: {item.qty||1}</p>
-              </div>
-              <span className="text-xs font-semibold flex-shrink-0" style={{ color:textPrimary }}>₱{(Number(item.totalPrice ?? item.price ?? 0)*(item.qty||1)).toLocaleString()}</span>
-            </div>
-          ))}
-          {cartItems.length>4&&<p className="px-4 py-2 text-[11px] text-center" style={{ color:textSecondary }}>+{cartItems.length-4} more item(s)</p>}
-        </div>
-      )}
-      <div className="px-4 py-3 rounded-b-xl" style={{ borderTop:`1px solid ${bdr}`, backgroundColor:footerBg }}>
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-xs font-medium uppercase tracking-wide" style={{ color:textSecondary }}>Subtotal</span>
-          <span className="text-sm font-bold" style={{ color:textPrimary }}>₱{subtotal.toLocaleString()}.00</span>
-        </div>
-        <p className="text-xs mb-3" style={{ color:textSecondary }}>Shipping and taxes calculated at checkout.</p>
-        <button onClick={(e) => { e.stopPropagation(); onNavigate?.("cart"); }} className="w-full py-2 text-sm font-semibold text-white rounded-lg transition-all hover:opacity-90" style={{ backgroundColor:SITE_GREEN }}>View Cart</button>
-      </div>
-    </div>
-  );
-}
-
-function UserHoverDropdown({ user, onNavigate, onLogout }) {
-  const { isDark } = useTheme();
-  const bg  = isDark ? "#1a2332" : "white";
-  const bdr = isDark ? "#2d3748" : "#e5e7eb";
-  const tp  = isDark ? "#e5e7eb" : "#111827";
-  const ts  = isDark ? "#9ca3af" : "#6b7280";
-  const baseStyle = { backgroundColor:bg, border:`1px solid ${bdr}`, borderRadius:"14px", boxShadow: isDark?"0 12px 32px rgba(0,0,0,0.5)":"0 12px 32px rgba(0,0,0,0.12)", animation:"dropIn 0.18s cubic-bezier(0.4,0,0.2,1) forwards", minWidth:"200px" };
-  const linkHover = (e, on) => { e.currentTarget.style.backgroundColor = on ? (isDark?"rgba(74,222,128,0.12)":"#f0fdf4") : "transparent"; e.currentTarget.style.color = on ? (isDark?"#4ade80":SITE_GREEN) : (isDark?"#d1d5db":"#4b5563"); };
-
-  if (!user) return (
-    <div className="absolute top-full right-0 mt-2 z-50 overflow-hidden" style={baseStyle}>
-      <div className="px-4 py-3" style={{ borderBottom:`1px solid ${bdr}` }}>
-        <p className="text-sm font-semibold" style={{ color:tp }}>Welcome!</p>
-        <p className="text-xs mt-0.5" style={{ color:ts }}>Sign in to manage your orders</p>
-      </div>
-      <div className="p-3 space-y-2">
-        <button onClick={(e) => { e.stopPropagation(); onNavigate?.("login"); }} className="w-full py-2 text-sm font-semibold text-white rounded-lg hover:opacity-90 transition-all" style={{ backgroundColor:SITE_GREEN }}>Login</button>
-        <button onClick={(e) => { e.stopPropagation(); onNavigate?.("register"); }} className="w-full py-2 text-sm font-semibold rounded-lg border hover:opacity-80 transition-all" style={{ borderColor:SITE_GREEN, color:SITE_GREEN, backgroundColor:"transparent" }}>Create Account</button>
-      </div>
-    </div>
-  );
-  return (
-    <div className="absolute top-full right-0 mt-2 z-50 overflow-hidden" style={baseStyle}>
-      <div className="px-4 py-3" style={{ borderBottom:`1px solid ${bdr}`, background: isDark?"linear-gradient(to right,rgba(46,139,52,0.12),transparent)":"linear-gradient(to right,#f0fdf4,white)" }}>
-        <p className="text-xs" style={{ color:ts }}>Signed in as</p>
-        <p className="text-sm font-bold truncate" style={{ color:tp }}>{user.firstName} {user.lastName}</p>
-      </div>
-      <div className="py-1">
-        {[{label:"My Account",page:"account"},{label:"My Orders",page:"orders"},{label:"Wishlist",page:"wishlist"}].map(({label,page})=>(
-          <button key={label} onClick={(e) => { e.stopPropagation(); onNavigate?.(page); }}
-            className="w-full text-left px-4 py-2.5 text-sm transition-all"
-            style={{ color: isDark?"#d1d5db":"#4b5563" }}
-            onMouseEnter={e=>linkHover(e,true)} onMouseLeave={e=>linkHover(e,false)}>{label}</button>
-        ))}
-      </div>
-      <div style={{ borderTop:`1px solid ${bdr}` }}>
-        <button onClick={(e) => { e.stopPropagation(); onLogout(); }} className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-red-500 rounded-b-xl transition-all"
-          style={{ backgroundColor:"transparent" }}
-          onMouseEnter={e=>e.currentTarget.style.backgroundColor=isDark?"rgba(239,68,68,0.1)":"#fef2f2"}
-          onMouseLeave={e=>e.currentTarget.style.backgroundColor="transparent"}>
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="1.5"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15M12 9l-3 3m0 0l3 3m-3-3h12.75"/></svg>
-          Logout
-        </button>
-      </div>
-    </div>
-  );
-}
 
 function LocationDropdown({ selected, onChange, onClose }) {
   const { isDark } = useTheme();
@@ -1109,6 +874,7 @@ export default function Navbar({ cartCount: propCartCount, onNavigate, isCustomi
 
   return (
     <>
+      <NavPopoverStyles />
       <style>{`
         @keyframes dropIn { from { opacity:0; transform:translateY(-8px) scale(0.97); } to { opacity:1; transform:translateY(0) scale(1); } }
         ${HEART_CSS}
@@ -1204,8 +970,10 @@ export default function Navbar({ cartCount: propCartCount, onNavigate, isCustomi
                     {hasMenu && <svg className="w-3 h-3 text-gray-400 ml-0.5 transition-transform" style={{ transform:openMenu===link.label?"rotate(180deg)":"rotate(0)" }} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="m19.5 8.25-7.5 7.5-7.5-7.5"/></svg>}
                   </button>
                   {hasMenu && openMenu===link.label && (
-                    <div onMouseEnter={() => openMenuD(link.label)} onMouseLeave={closeMenuD}>
-                      <DropdownMenu items={link.dropdown} categories={link.categories} onNavigate={onNavigate} onClose={() => setOpenMenu(null)} />
+                    <div className="absolute top-full left-0 pt-2.5 z-50" onMouseEnter={() => openMenuD(link.label)} onMouseLeave={closeMenuD}>
+                      {link.categories?.length
+                        ? <ShopMegaMenu categories={link.categories} onNavigate={onNavigate} onClose={() => setOpenMenu(null)} />
+                        : <HelpMenu items={link.dropdown} onNavigate={onNavigate} onClose={() => setOpenMenu(null)} />}
                     </div>
                   )}
                 </div>
@@ -1240,27 +1008,7 @@ export default function Navbar({ cartCount: propCartCount, onNavigate, isCustomi
                 {showLockTooltip && !isCustomizationEnabled && (
                   // pt-2 (not mt-2) keeps the pointer inside the hover area on the way down to the buttons.
                   <div className="absolute top-full left-1/2 -translate-x-1/2 pt-2 z-50">
-                    <div className="relative w-[290px] p-4 rounded-2xl shadow-xl text-xs text-white" style={{ background: "linear-gradient(160deg,#0C573E,#083d2c)", border: "1px solid rgba(255,255,255,0.10)" }}>
-                      <div className="absolute bottom-full left-1/2 -translate-x-1/2 border-[6px] border-transparent" style={{ borderBottomColor: "#0C573E" }} />
-                      <span className="inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full mb-2" style={{ background: "#FDE68A", color: "#78350F" }}>Coming soon</span>
-                      <p className="font-semibold text-[13.5px] leading-snug mb-1">Online customization is on its way</p>
-                      <p className="leading-relaxed" style={{ color: "rgba(255,255,255,0.78)" }}>
-                        We still make custom bouquets. Message us here on the website, or on Viber at <span className="font-semibold text-white whitespace-nowrap">{VIBER_DISPLAY}</span>, where we reply fastest.
-                      </p>
-                      <div className="flex gap-2 mt-3">
-                        <button type="button"
-                          onClick={(e) => { e.stopPropagation(); setShowLockTooltip(false); openSiteChat(CUSTOM_BOUQUET_PREFILL); }}
-                          className="flex-1 py-2 rounded-lg text-[12px] font-semibold transition-opacity hover:opacity-90"
-                          style={{ background: "#ffffff", color: "#0C573E" }}>
-                          Message us
-                        </button>
-                        <a href={VIBER_URL}
-                          className="flex-1 py-2 rounded-lg text-[12px] font-semibold text-center text-white no-underline transition-opacity hover:opacity-90"
-                          style={{ background: "#7360F2" }}>
-                          Open Viber
-                        </a>
-                      </div>
-                    </div>
+                    <CustomizationComingSoon onMessage={() => { setShowLockTooltip(false); openSiteChat(CUSTOM_BOUQUET_PREFILL); }} />
                   </div>
                 )}
               </div>
@@ -1285,7 +1033,7 @@ export default function Navbar({ cartCount: propCartCount, onNavigate, isCustomi
                    just navigates to the cart page. */}
                 {cartOpen && isDesktop && (
                   <div className="hidden lg:block" onMouseEnter={openCartD} onMouseLeave={closeCartD}>
-                    <CartDropdown cartCount={cartCount} onNavigate={onNavigate} navBottom={navBottom} />
+                    <CartPreview onNavigate={onNavigate} navBottom={navBottom} />
                   </div>
                 )}
               </div>
@@ -1313,25 +1061,18 @@ export default function Navbar({ cartCount: propCartCount, onNavigate, isCustomi
                 {notifOpen && (
                   <div
                     onMouseLeave={() => setNotifOpen(false)}
-                    className="notif-dropdown z-[100001] overflow-hidden"
-                    style={{
-                      "--nav-bottom": `${navBottom}px`,
-                      backgroundColor: isDark ? "#1a2332" : "white",
-                      border: `1px solid ${isDark ? "#2d3748" : "#e5e7eb"}`,
-                      borderRadius: "14px",
-                      boxShadow: isDark ? "0 12px 32px rgba(0,0,0,0.5)" : "0 12px 32px rgba(0,0,0,0.12)",
-                      animation: "dropIn 0.18s cubic-bezier(0.4,0,0.2,1) forwards",
-                    }}
+                    className="notif-dropdown z-[100001]"
+                    style={{ "--nav-bottom": `${navBottom}px` }}
                   >
                     <style>{`
-                      /* Mobile: fixed overlay spanning the viewport with a 1rem
-                         gutter each side, pinned just below the measured navbar
-                         bottom. This guarantees it never clips off either edge,
-                         no matter where the bell icon sits. Desktop: normal
-                         dropdown anchored under the bell. */
+                      /* Mobile: full-width panel with a 1rem gutter each side, just below
+                         the navbar, so it never clips off an edge. The <nav> has a
+                         backdrop-filter, which makes it the containing block for fixed
+                         children, so 100% here is the navbar's own height.
+                         Desktop: dropdown anchored under the bell. */
                       .notif-dropdown {
                         position: fixed;
-                        top: calc(var(--nav-bottom) + 8px);
+                        top: calc(100% + 8px);
                         left: 1rem;
                         right: 1rem;
                         width: auto;
@@ -1340,67 +1081,20 @@ export default function Navbar({ cartCount: propCartCount, onNavigate, isCustomi
                         .notif-dropdown {
                           position: absolute;
                           top: 100%;
-                          margin-top: 0.5rem;
+                          margin-top: 0.6rem;
                           left: auto;
-                          right: 0;
-                          width: 320px;
+                          right: -8px;
+                          width: 350px;
                         }
                       }
                     `}</style>
-                    <div className="flex items-center justify-between px-4 py-3"
-                      style={{ borderBottom: `1px solid ${isDark ? "#2d3748" : "#f3f4f6"}` }}>
-                      <span className="text-sm font-semibold" style={{ color: isDark ? "#e5e7eb" : "#111827" }}>Notifications</span>
-                      {unreadCount > 0 && (
-                        <button onClick={(e) => { e.stopPropagation(); handleMarkAllRead(); }} className="text-xs font-medium transition-opacity hover:opacity-70" style={{ color: SITE_GREEN }}>
-                          Mark all read
-                        </button>
-                      )}
-                    </div>
-                    <div style={{ maxHeight: "360px", overflowY: "auto" }}>
-                      {loadingNotifs ? (
-                        <div className="py-8 text-center text-xs" style={{ color: isDark ? "#9ca3af" : "#6b7280" }}>Loading...</div>
-                      ) : notifications.length === 0 ? (
-                        <div className="py-10 text-center">
-                          <svg className="w-8 h-8 mx-auto mb-2" style={{ color: isDark ? "#4b5563" : "#d1d5db" }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5"
-                              d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" />
-                          </svg>
-                          <p className="text-sm" style={{ color: isDark ? "#6b7280" : "#9ca3af" }}>No notifications yet</p>
-                        </div>
-                      ) : (
-                        notifications.map(n => (
-                          <button key={n.id} onClick={(e) => { e.stopPropagation(); handleNotifClick(n); }}
-                            className="w-full flex items-start gap-3 px-4 py-3 text-left transition-colors"
-                            style={{
-                              borderBottom: `1px solid ${isDark ? "#1e2a3a" : "#f9fafb"}`,
-                              backgroundColor: n.is_read ? "transparent" : (isDark ? "rgba(46,139,52,0.08)" : "#f0fdf4"),
-                            }}
-                            onMouseEnter={e => e.currentTarget.style.backgroundColor = isDark ? "#1e2a3a" : "#f9fafb"}
-                            onMouseLeave={e => e.currentTarget.style.backgroundColor = n.is_read ? "transparent" : (isDark ? "rgba(46,139,52,0.08)" : "#f0fdf4")}
-                          >
-                            <div className="flex-shrink-0 mt-0.5 relative">
-                              {n.image
-                                ? <img src={n.image} alt="" className="w-8 h-8 rounded-lg object-cover" />
-                                : <span className="w-8 h-8 rounded-lg flex items-center justify-center text-base"
-                                    style={{ backgroundColor: isDark ? "rgba(46,139,52,0.15)" : "#dcfce7" }}>
-                                    {n.emoji || "📣"}
-                                  </span>}
-                              {!n.is_read && (
-                                <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2"
-                                  style={{ backgroundColor: SITE_GREEN, borderColor: isDark ? "#1a2332" : "white" }} />
-                              )}
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <p className="text-xs font-semibold leading-snug" style={{ color: isDark ? "#e5e7eb" : "#111827" }}>{n.title}</p>
-                              <p className="text-xs mt-0.5 leading-relaxed" style={{ color: isDark ? "#9ca3af" : "#6b7280" }}>{n.message}</p>
-                              <p className="text-[10px] mt-1" style={{ color: isDark ? "#4b5563" : "#9ca3af" }}>
-                                {new Date(n.created_at).toLocaleString("en-PH", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
-                              </p>
-                            </div>
-                          </button>
-                        ))
-                      )}
-                    </div>
+                    <NotificationsPanel
+                      notifications={notifications}
+                      loading={loadingNotifs}
+                      unreadCount={unreadCount}
+                      onMarkAllRead={handleMarkAllRead}
+                      onItemClick={handleNotifClick}
+                    />
                   </div>
                 )}
               </div>
@@ -1424,7 +1118,7 @@ export default function Navbar({ cartCount: propCartCount, onNavigate, isCustomi
                     </svg>
                   )}
                 </button>
-                {userOpen && <UserHoverDropdown user={user} onNavigate={onNavigate} onLogout={handleLogout} />}
+                {userOpen && <AccountMenu user={user} onNavigate={onNavigate} onLogout={handleLogout} />}
               </div>
 
               <button className="lg:hidden w-8 h-8 flex items-center justify-center rounded-full transition-colors"

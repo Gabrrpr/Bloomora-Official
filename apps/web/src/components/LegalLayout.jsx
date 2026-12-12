@@ -137,6 +137,146 @@ function parseContent(content) {
     .flatMap(parseParagraph)
 }
 
+// Compact, non-interactive copy of the policy page for the admin Legal editor.
+// It uses the same colors, bouquet, title treatment and section formatting as
+// the live page, and renders whatever draft it is given.
+export function LegalPreview({ doc, page, isDark = false }) {
+  useEffect(loadSerifFont, [])
+  const theme = POLICIES.find(p => p.page === page) || POLICIES[0]
+  const c = isDark ? {
+    page: "#0f172a", ink: "#f1f5f9", body: "#cbd5e1", muted: "#8f9bb0",
+    band: theme.deep, accent: theme.night, soft: alpha(theme.night, 0.07), line: alpha(theme.night, 0.2), badge: theme.band,
+  } : {
+    page: "#ffffff", ink: "#1a221d", body: "#3f4944", muted: "#6b756f",
+    band: theme.band, accent: theme.accent, soft: theme.soft, line: theme.line, badge: theme.accent,
+  }
+  const docSections = Array.isArray(doc?.sections) ? doc.sections : []
+  const sections = docSections.map((s, i) => ({ ...splitTitle(s.title, i), blocks: parseContent(s.content) }))
+  const [titleLead, titleLast] = splitLastWord(doc?.docTitle || "(document title)")
+  const showNotice = Boolean(doc?.notice) && String(doc.notice).trim() !== String(docSections[0]?.content || "").trim()
+  const words = [doc?.notice, ...docSections.map(s => s.content)].join(" ").split(/\s+/).filter(Boolean).length
+  const minutes = Math.max(1, Math.round(words / 220))
+  const chips = [
+    doc?.effectiveDate && { k: "Effective", v: doc.effectiveDate },
+    doc?.lastUpdated && { k: "Updated", v: doc.lastUpdated },
+    { k: `${sections.length} sections`, v: `${minutes} min read` },
+  ].filter(Boolean)
+  const logoStyle = isDark ? { filter: "brightness(0) invert(1)" } : {}
+
+  return (
+    <div className="rounded-2xl overflow-hidden select-none" style={{ backgroundColor: c.page, color: c.body, boxShadow: `0 0 0 1px ${c.line}, 0 12px 32px -18px rgba(0,0,0,0.35)` }}>
+      <style>{`.lgp-serif{font-family:${SERIF_FONT};font-optical-sizing:auto;letter-spacing:-0.012em}`}</style>
+
+      {/* Top bar */}
+      <div className="flex items-center justify-between px-4 h-11" style={{ boxShadow: `0 1px 0 ${c.line}` }}>
+        <span className="flex items-center gap-1 text-[11px] font-semibold" style={{ color: c.accent }}>
+          <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
+          Back
+        </span>
+        <img src={estingsLogo} alt="Esting's" className="h-5" style={logoStyle} />
+        <span className="text-[10.5px] font-semibold text-white rounded-full px-2.5 py-1" style={{ backgroundColor: theme.band }}>Back to Esting's</span>
+      </div>
+
+      {/* Hero band */}
+      <div className="relative overflow-hidden" style={{ backgroundColor: c.band }}>
+        <div className="absolute inset-0 pointer-events-none" aria-hidden="true"
+          style={{ background: `radial-gradient(ellipse 40% 70% at 82% 50%, rgba(255,255,255,0.18), rgba(255,255,255,0) 72%), linear-gradient(180deg, rgba(0,0,0,0) 40%, ${alpha(theme.deep, 0.55)} 100%)` }} />
+        <img src={theme.img} alt="" aria-hidden="true" draggable={false}
+          className="absolute right-[-6px] bottom-6 h-[176px] w-auto pointer-events-none"
+          style={{ transform: "rotate(4deg)", transformOrigin: "50% 70%", filter: "drop-shadow(0 16px 18px rgba(0,0,0,0.38))" }} />
+        <div className="relative px-5 pt-4 pb-10 pr-[38%]">
+          <div className="flex flex-wrap gap-1 mb-5">
+            {POLICIES.map(p => {
+              const on = p.page === theme.page
+              return (
+                <span key={p.page} className="flex items-center gap-1 text-[10px] font-semibold px-2 py-[3px] rounded-full"
+                  style={on
+                    ? { backgroundColor: "#ffffff", color: theme.band }
+                    : { backgroundColor: "rgba(255,255,255,0.1)", color: "rgba(255,255,255,0.88)", boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.2)" }}>
+                  <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: on ? theme.band : p.pop }} />
+                  {p.short}
+                </span>
+              )
+            })}
+          </div>
+          <p className="lgp-serif italic text-[12.5px] mb-1.5" style={{ color: theme.pop }}>{doc?.docSubtitle || "(subtitle)"}</p>
+          <h1 className="lgp-serif text-[30px] font-medium leading-[1.04]" style={{ color: "#FFFDF8" }}>
+            {titleLead}
+            {titleLast && <em className="font-normal" style={{ color: theme.pop }}>{titleLast}</em>}
+          </h1>
+          <div className="flex flex-wrap gap-1.5 mt-4">
+            {chips.map(ch => (
+              <span key={ch.k} className="inline-flex items-center gap-1.5 text-[10px] rounded-full px-2.5 py-1"
+                style={{ backgroundColor: "rgba(255,255,255,0.12)", color: "rgba(255,255,255,0.92)", boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.14)" }}>
+                <span className="font-semibold">{ch.k}</span>
+                <span style={{ color: "rgba(255,255,255,0.72)" }}>{ch.v}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+        <svg className="absolute -bottom-px left-0 w-full h-[22px]" viewBox="0 0 1440 52" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0 52h1440V20c-180 20-420 30-720 22C420 34 200 6 0 26z" fill={c.page} />
+        </svg>
+      </div>
+
+      {/* Body */}
+      <div className="px-5 pt-4 pb-6">
+        {showNotice && (
+          <div className="relative rounded-xl pl-4 pr-4 py-3.5 mb-6 overflow-hidden" style={{ backgroundColor: c.soft }}>
+            <span className="absolute left-0 top-0 bottom-0 w-1" style={{ backgroundColor: c.accent }} />
+            <p className="text-[9.5px] font-bold uppercase tracking-[0.14em] mb-1.5" style={{ color: c.accent }}>In short</p>
+            <p className="lgp-serif text-[14px] leading-[1.55]" style={{ color: c.ink }}>{doc.notice}</p>
+          </div>
+        )}
+        {sections.length === 0 ? (
+          <p className="text-sm text-center py-8" style={{ color: c.muted }}>Add a section to preview it here.</p>
+        ) : sections.map((s, i) => (
+          <section key={i} style={{ paddingTop: i === 0 ? 0 : 18, marginTop: i === 0 ? 0 : 18, borderTop: i === 0 ? "none" : `1px solid ${c.line}` }}>
+            <h2 className="flex items-start gap-2.5 mb-2.5">
+              <span className="lgp-serif w-7 h-7 rounded-full flex-shrink-0 flex items-center justify-center text-[12.5px] font-semibold"
+                style={{ backgroundColor: c.badge, color: "#ffffff" }}>{s.num}</span>
+              <span className="lgp-serif text-[17px] font-medium leading-tight pt-0.5" style={{ color: c.ink }}>{s.title || "(section heading)"}</span>
+            </h2>
+            <div className="space-y-2.5 text-[12.5px] leading-[1.7] pl-[38px]">
+              {s.blocks.length === 0 && <p style={{ color: c.muted }}>(section body)</p>}
+              {s.blocks.map((b, j) => b.type === "list" ? (
+                <dl key={j} className="grid gap-2">
+                  {b.items.map((item, k) => (
+                    <div key={k} className="rounded-lg px-3 py-2.5" style={{ backgroundColor: c.soft, boxShadow: `inset 0 0 0 1px ${c.line}` }}>
+                      <dt className="flex items-center gap-1.5 font-semibold text-[12px]" style={{ color: c.accent }}>
+                        <span className="w-1 h-1 rounded-full flex-shrink-0" style={{ backgroundColor: c.accent }} />
+                        {item.term}
+                      </dt>
+                      <dd className="mt-0.5 text-[12px] leading-[1.6]">{item.text.charAt(0).toUpperCase() + item.text.slice(1)}</dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : (
+                <p key={j}>{b.text}</p>
+              ))}
+            </div>
+          </section>
+        ))}
+
+        {/* Questions card, as on the live page */}
+        <div className="relative mt-7 rounded-2xl overflow-hidden px-4 py-4" style={{ backgroundColor: c.band }}>
+          <div className="absolute inset-0 pointer-events-none" aria-hidden="true"
+            style={{ background: "radial-gradient(ellipse 60% 120% at 100% 0%, rgba(255,255,255,0.16), rgba(255,255,255,0) 60%)" }} />
+          <p className="relative lgp-serif italic text-[12px]" style={{ color: theme.pop }}>Still have questions?</p>
+          <p className="relative lgp-serif text-[17px] leading-tight mt-0.5" style={{ color: "#FFFDF8" }}>We're happy to walk you through it.</p>
+          <span className="relative inline-flex mt-3 rounded-full px-3 py-1.5 text-[10.5px] font-bold" style={{ backgroundColor: "#ffffff", color: theme.band }}>
+            Message us on Viber
+          </span>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// The admin Legal tabs use short ids; map them to the customer page names.
+export const LEGAL_PAGE_FOR_TAB = { terms: "terms", privacy: "privacy", ordering: "ordering-fulfillment", cookie: "cookie-policy" }
+export const LEGAL_POLICY_COLORS = Object.fromEntries(POLICIES.map(p => [p.page, { band: p.band, accent: p.accent, soft: p.soft, line: p.line, night: p.night }]))
+
 export default function LegalLayout({ storageKey, fallback, currentPage, onNavigate, onBack }) {
   const { isDark } = useTheme()
   const doc = useLegalDoc(storageKey, fallback)
@@ -230,13 +370,8 @@ export default function LegalLayout({ storageKey, fallback, currentPage, onNavig
         .lg-card:hover .lg-card-arrow{transform:translateX(3px)}
         .lg-card-arrow{transition:transform .2s ease}
         @media (prefers-reduced-motion: reduce){ .lg-rise,.lg-bloom{animation:none} .lg-card,.lg-card-img{transition:none} }
-        @media print{
-          .lg-noprint{display:none !important}
-          .lg-page{background:#fff !important;color:#000 !important}
-          .lg-hero{background:#fff !important}
-          .lg-hero *{color:#000 !important}
-          .lg-bloom,.lg-wave{display:none !important}
-        }
+        .lg-home{transition:filter .15s ease,transform .15s ease}
+        .lg-home:hover{filter:brightness(1.08);transform:translateY(-1px)}
       `}</style>
 
       {/* Top bar with a reading progress line in the policy's color */}
@@ -260,16 +395,15 @@ export default function LegalLayout({ storageKey, fallback, currentPage, onNavig
           </button>
           <button
             type="button"
-            onClick={() => window.print()}
-            className="lg-back flex items-center gap-1.5 text-sm font-semibold rounded-full px-3.5 py-1.5"
-            style={{ color: c.accent, boxShadow: `inset 0 0 0 1px ${c.line}` }}
-            onMouseEnter={e => { e.currentTarget.style.backgroundColor = c.soft }}
-            onMouseLeave={e => { e.currentTarget.style.backgroundColor = "transparent" }}
+            onClick={() => go("home")}
+            className="lg-home flex items-center gap-1.5 text-sm font-semibold rounded-full pl-3 pr-3.5 py-1.5 text-white"
+            style={{ backgroundColor: theme.band, boxShadow: isDark ? `inset 0 0 0 1px ${alpha(theme.night, 0.35)}` : "none" }}
           >
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6.72 13.829c-.24.03-.48.062-.72.096m.72-.096a42.415 42.415 0 0110.56 0m-10.56 0L6.34 18m10.94-4.171c.24.03.48.062.72.096m-.72-.096L17.66 18m0 0l.229 2.523a1.125 1.125 0 01-1.12 1.227H7.231c-.662 0-1.18-.568-1.12-1.227L6.34 18m11.318 0h1.091A2.25 2.25 0 0021 15.75V9.456c0-1.081-.768-2.015-1.837-2.175a48.055 48.055 0 00-1.913-.247M6.34 18H5.25A2.25 2.25 0 013 15.75V9.456c0-1.081.768-2.015 1.837-2.175a48.041 48.041 0 011.913-.247m10.5 0a48.536 48.536 0 00-10.5 0m10.5 0V3.375c0-.621-.504-1.125-1.125-1.125h-8.25c-.621 0-1.125.504-1.125 1.125v3.659M18 10.5h.008v.008H18V10.5zm-3 0h.008v.008H15V10.5z" />
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 12l8.954-8.955a1.126 1.126 0 011.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25" />
             </svg>
-            <span className="hidden sm:inline">Print</span>
+            <span className="sm:hidden">Home</span>
+            <span className="hidden sm:inline">Back to Esting's</span>
           </button>
         </div>
         <div className="absolute left-0 bottom-0 h-[3px]" style={{ width: `${progress * 100}%`, backgroundColor: c.accent, transition: "width .12s linear" }} />

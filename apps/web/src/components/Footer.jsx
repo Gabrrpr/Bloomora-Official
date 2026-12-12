@@ -1,4 +1,4 @@
-import { useEffect } from "react"
+import { useEffect, useId, useState } from "react"
 import estingsLogo     from "../assets/EstingsLogo.svg"
 import estingsText     from "../assets/Estings.svg"
 
@@ -71,7 +71,9 @@ const FOOTER_CSS = `
   .ft-sway5 { animation: ftSway5 4.8s ease-in-out infinite 0.9s; }
 
   .ft-flower-border { display: block; }
-  @media (max-width: 379px) { .ft-flower-border { display: none; } }
+  @media (prefers-reduced-motion: reduce) {
+    .ft-sway1, .ft-sway2, .ft-sway3, .ft-sway4, .ft-sway5 { animation: none; }
+  }
 `
 
 const PinIcon   = () => <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" style={{ color:"#b8d4c2", flexShrink:0, marginTop:"2px" }}><path fillRule="evenodd" clipRule="evenodd" d="M11.54 22.351a.76.76 0 00.723 0C14.339 21.187 21 16.492 21 10.5a9 9 0 10-18 0c0 5.992 6.661 10.687 8.54 11.851zM12 13.5a3 3 0 100-6 3 3 0 000 6z"/></svg>
@@ -93,225 +95,370 @@ const InfoRow = ({ icon, children }) => (
 /* ══════════════════════════════════════════════════════════════
    FLOWER MEADOW BORDER
 
-   GRASS — Each tuft is 6 filled blade paths rendered with
-   quadratic bezier curves: thin at the tip, wider at the base,
-   fanning outward. Light and dark blades alternate for a lush
-   layered look. Tufts sway independently via their own <g>.
+   A hand-drawn bouquet strip in the brand palette: layered roses,
+   cosmos daisies with golden centres, tulips, lavender spikes,
+   baby's breath and closed buds, over gradient grass and leaves.
+   Every petal has its own gradient (deeper at the base, light at
+   the tip). Stems sway gently; the sway stops for visitors who
+   prefer less motion.
 
-   FLOWERS — Flat vector style: solid fill petals + one clean
-   center circle. No sheen, no stamen dots.
-
-   HEIGHT — clamp(60px, 18vw, 230px) keeps aspect ratio exact
-   at every viewport width so flowers never squish.
+   On phones the strip shows a closer crop of the middle of the
+   meadow, so the flowers stay big enough to read.
 ══════════════════════════════════════════════════════════════ */
-function FlowerBorder() {
-  const GROUND  = FOOTER_BG
-  const GROUND2 = "#0e6b53"
-  const STEM_C  = "#176648"
-  const GRASS_L = "#229960"
-  const GRASS_D = "#156840"
-  const LEAF_C  = "#1a7a52"
-  const LEAF_D  = "#135c3c"
+const MEADOW_PALETTES = {
+  pink:     ["#D6336F", "#F27BA6", "#FFD9E7"],
+  rose:     ["#A3124A", "#E23B7E", "#FBB8D2"],
+  lavender: ["#6F42A8", "#B48BE0", "#EFE3FC"],
+  blush:    ["#E0628F", "#F7B3CB", "#FFF3F8"],
+  coral:    ["#C9392E", "#F47C66", "#FFD5C6"],
+  butter:   ["#D99A1E", "#F7CF5C", "#FFF4CF"],
+}
 
-  /* ── Petal shapes ── */
-  const roundPetal = (pw, ph) =>
-    `M 0 0 C ${-pw*0.92} ${-ph*0.10},${-pw*0.78} ${-ph*0.86}, 0 ${-ph} ` +
-    `C ${pw*0.78} ${-ph*0.86},${pw*0.92} ${-ph*0.10}, 0 0 Z`
+const MEADOW_FLOWERS = [
+  { x:62,   g:202, h:66,  s:16, kind:"rose",  pal:"pink",     sway:"ft-sway2" },
+  { x:168,  g:197, h:50,  s:13, kind:"daisy", pal:"blush",    sway:"ft-sway4" },
+  { x:285,  g:209, h:92,  s:22, kind:"rose",  pal:"rose",     sway:"ft-sway1" },
+  { x:398,  g:200, h:68,  s:15, kind:"tulip", pal:"coral",    sway:"ft-sway3" },
+  { x:510,  g:207, h:80,  s:19, kind:"rose",  pal:"lavender", sway:"ft-sway5" },
+  { x:622,  g:196, h:50,  s:13, kind:"daisy", pal:"butter",   sway:"ft-sway2" },
+  { x:740,  g:211, h:100, s:24, kind:"rose",  pal:"pink",     sway:"ft-sway1" },
+  { x:862,  g:200, h:74,  s:15, kind:"tulip", pal:"rose",     sway:"ft-sway3" },
+  { x:978,  g:206, h:82,  s:20, kind:"rose",  pal:"lavender", sway:"ft-sway4" },
+  { x:1092, g:197, h:52,  s:13, kind:"daisy", pal:"blush",    sway:"ft-sway2" },
+  { x:1210, g:208, h:92,  s:23, kind:"rose",  pal:"rose",     sway:"ft-sway5" },
+  { x:1322, g:199, h:66,  s:14, kind:"tulip", pal:"pink",     sway:"ft-sway3" },
+  { x:1404, g:204, h:70,  s:17, kind:"daisy", pal:"lavender", sway:"ft-sway1" },
+]
 
-  const daisyPetal = (pw, ph) =>
-    `M 0 0 C ${-pw*0.88} ${-ph*0.08},${-pw*0.52} ${-ph*0.80}, 0 ${-ph} ` +
-    `C ${pw*0.52} ${-ph*0.80},${pw*0.88} ${-ph*0.08}, 0 0 Z`
+const MEADOW_FILLERS = [
+  { x:112,  g:198, h:60, kind:"lavender",            sway:"ft-sway3" },
+  { x:226,  g:199, h:44, kind:"bud",    pal:"pink",  sway:"ft-sway5" },
+  { x:342,  g:198, h:54, kind:"breath",              sway:"ft-sway2" },
+  { x:455,  g:198, h:64, kind:"lavender",            sway:"ft-sway4" },
+  { x:568,  g:197, h:42, kind:"bud",    pal:"rose",  sway:"ft-sway1" },
+  { x:684,  g:198, h:58, kind:"breath",              sway:"ft-sway3" },
+  { x:802,  g:198, h:66, kind:"lavender",            sway:"ft-sway2" },
+  { x:920,  g:197, h:44, kind:"bud",    pal:"coral", sway:"ft-sway5" },
+  { x:1036, g:198, h:62, kind:"lavender",            sway:"ft-sway1" },
+  { x:1152, g:198, h:52, kind:"breath",              sway:"ft-sway4" },
+  { x:1266, g:197, h:42, kind:"bud",    pal:"blush", sway:"ft-sway2" },
+  { x:1366, g:198, h:56, kind:"breath",              sway:"ft-sway5" },
+]
 
-  /* ── Leaf ── */
-  const leafPath = (lx, ly, len, tilt) => {
-    const r  = a => (a * Math.PI) / 180
-    const tx  = lx + Math.sin(r(tilt)) * len,  ty  = ly - Math.cos(r(tilt)) * len
-    const cx1 = lx + Math.sin(r(tilt-36)) * len * 0.58, cy1 = ly - Math.cos(r(tilt-36)) * len * 0.58
-    const cx2 = lx + Math.sin(r(tilt+36)) * len * 0.58, cy2 = ly - Math.cos(r(tilt+36)) * len * 0.58
-    return `M ${lx} ${ly} C ${cx1} ${cy1} ${tx} ${ty} ${tx} ${ty} C ${tx} ${ty} ${cx2} ${cy2} ${lx} ${ly} Z`
+const MEADOW_GRASS = [
+  [18,198,30,"ft-sway3"], [65,197,22,"ft-sway1"], [115,197,38,"ft-sway5"], [170,198,20,"ft-sway3"],
+  [226,199,33,"ft-sway2"], [282,197,24,"ft-sway4"], [340,197,37,"ft-sway4"], [395,198,21,"ft-sway2"],
+  [452,198,30,"ft-sway1"], [508,197,23,"ft-sway5"], [565,197,40,"ft-sway3"], [622,198,22,"ft-sway1"],
+  [680,198,33,"ft-sway5"], [740,197,26,"ft-sway3"], [800,198,43,"ft-sway2"], [860,198,22,"ft-sway4"],
+  [920,197,34,"ft-sway4"], [978,198,24,"ft-sway2"], [1035,198,37,"ft-sway1"], [1093,197,21,"ft-sway5"],
+  [1151,198,30,"ft-sway3"], [1208,197,23,"ft-sway1"], [1265,197,40,"ft-sway5"], [1313,198,22,"ft-sway3"],
+  [1362,198,33,"ft-sway2"], [1432,198,27,"ft-sway4"],
+]
+
+const GROUND_FRONT_PATH = `
+  M0,270 L0,192
+  C30,188 55,186 90,190 C125,194 148,196 185,192
+  C222,188 248,182 285,185 C322,188 348,194 385,192
+  C415,190 440,184 480,186 C520,188 545,194 585,192
+  C620,190 645,183 685,185 C725,187 750,193 790,192
+  C825,191 850,184 892,186 C934,188 958,194 998,192
+  C1030,190 1055,183 1095,185 C1135,187 1160,193 1200,192
+  C1232,191 1258,184 1300,186 C1342,188 1368,192 1408,190
+  C1428,189 1436,190 1440,192 L1440,270 Z`
+// The same top edge as an open line, for a soft rim light along the ground.
+const GROUND_RIM_PATH = GROUND_FRONT_PATH.replace(/M0,270 L0,192/, "M0,192").replace(/L1440,270 Z/, "")
+const GROUND_BACK_PATH = `
+  M0,270 L0,206
+  C90,198 180,194 270,200 C360,206 440,200 540,194
+  C640,188 720,196 810,200 C900,204 980,196 1080,192
+  C1180,188 1260,196 1360,198 C1400,199 1425,197 1440,200
+  L1440,270 Z`
+
+/* ── Shapes ── */
+const rad = a => (a * Math.PI) / 180
+const roundPetal = (pw, ph) =>
+  `M 0 0 C ${-pw*0.92} ${-ph*0.10},${-pw*0.78} ${-ph*0.86}, 0 ${-ph} ` +
+  `C ${pw*0.78} ${-ph*0.86},${pw*0.92} ${-ph*0.10}, 0 0 Z`
+const slimPetal = (pw, ph) =>
+  `M 0 0 C ${-pw*0.88} ${-ph*0.10},${-pw*0.62} ${-ph*0.78}, ${-pw*0.18} ${-ph} ` +
+  `L 0 ${-ph*0.93} L ${pw*0.18} ${-ph} C ${pw*0.62} ${-ph*0.78},${pw*0.88} ${-ph*0.10}, 0 0 Z`
+const leafShape = (lx, ly, len, tilt) => {
+  const tx = lx + Math.sin(rad(tilt)) * len, ty = ly - Math.cos(rad(tilt)) * len
+  const c1x = lx + Math.sin(rad(tilt - 34)) * len * 0.6, c1y = ly - Math.cos(rad(tilt - 34)) * len * 0.6
+  const c2x = lx + Math.sin(rad(tilt + 34)) * len * 0.6, c2y = ly - Math.cos(rad(tilt + 34)) * len * 0.6
+  const mx = lx + Math.sin(rad(tilt + 6)) * len * 0.5, my = ly - Math.cos(rad(tilt + 6)) * len * 0.5
+  return {
+    d: `M ${lx} ${ly} C ${c1x} ${c1y} ${tx} ${ty} ${tx} ${ty} C ${tx} ${ty} ${c2x} ${c2y} ${lx} ${ly} Z`,
+    rib: `M ${lx} ${ly} Q ${mx} ${my} ${tx} ${ty}`,
   }
+}
+const bladePath = (cx, groundY, h, tilt) => {
+  const w = Math.max(2.5, h * 0.11)
+  const r = rad(tilt)
+  const tx = cx + Math.sin(r) * h, ty = groundY - Math.cos(r) * h
+  const mx = cx + Math.sin(r) * h * 0.48, my = groundY - Math.cos(r) * h * 0.48
+  return `M ${cx - w} ${groundY} Q ${mx - w * 0.4} ${my} ${tx} ${ty} Q ${mx + w * 0.4} ${my} ${cx + w} ${groundY} Z`
+}
 
-  /* ── Single grass blade ──────────────────────────────────────
-     A filled pointed shape: wide at the base (groundY),
-     curves to a sharp tip via quadratic bezier.
-     cx/groundY = base centre | h = height | tilt = lean angle (°)
-  ──────────────────────────────────────────────────────────── */
-  const bladePath = (cx, groundY, h, tilt) => {
-    const w  = Math.max(2.5, h * 0.11)      // half-width at base
-    const r  = (tilt * Math.PI) / 180
-    const tx = cx + Math.sin(r) * h          // tip x
-    const ty = groundY - Math.cos(r) * h     // tip y
-    const mx = cx + Math.sin(r) * h * 0.48   // bezier mid-control x
-    const my = groundY - Math.cos(r) * h * 0.48  // bezier mid-control y
+function useNarrowMeadow() {
+  const query = "(max-width: 639px)"
+  const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.(query).matches)
+  useEffect(() => {
+    const media = window.matchMedia?.(query)
+    if (!media) return undefined
+    const onChange = () => setNarrow(media.matches)
+    onChange()
+    media.addEventListener?.("change", onChange)
+    return () => media.removeEventListener?.("change", onChange)
+  }, [])
+  return narrow
+}
+
+function FlowerBorder() {
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "")
+  const narrow = useNarrowMeadow()
+  const petal = pal => `url(#${uid}-p-${pal})`
+  const cup = pal => `url(#${uid}-c-${pal})`
+  const LEAF = `url(#${uid}-leaf)`
+  const GOLD = `url(#${uid}-gold)`
+  const STEM = "#1d6f47"
+
+  const grassTuft = (cx, groundY, sz) => [
+    [-sz * 0.55, -24, 0.80, true], [-sz * 0.28, -13, 0.96, false], [-sz * 0.05, -3, 1.06, false],
+    [sz * 0.18, 9, 0.98, true], [sz * 0.40, 19, 0.84, false], [-sz * 0.12, 13, 0.72, true],
+  ].map(([dx, tilt, hf, dark], i) => (
+    <path key={i} d={bladePath(cx + dx, groundY, sz * hf, tilt)} fill={`url(#${uid}-${dark ? "grassD" : "grassL"})`} />
+  ))
+
+  const leaf = ({ x, y, len, tilt }) => {
+    const shape = leafShape(x, y, len, tilt)
     return (
-      `M ${cx - w} ${groundY} ` +
-      `Q ${mx - w * 0.4} ${my} ${tx} ${ty} ` +
-      `Q ${mx + w * 0.4} ${my} ${cx + w} ${groundY} Z`
+      <g>
+        <path d={shape.d} fill={LEAF} />
+        <path d={shape.rib} fill="none" stroke="#c9f0d2" strokeOpacity="0.5" strokeWidth="0.8" strokeLinecap="round" />
+      </g>
     )
   }
 
-  /* ── Grass tuft: 6 blades fanning from one base point ─────── */
-  const grassTuft = (cx, groundY, sz) => {
-    const blades = [
-      [ -sz * 0.55, -24, 0.80, true  ],
-      [ -sz * 0.28, -13, 0.96, false ],
-      [ -sz * 0.05,  -3, 1.06, false ],
-      [  sz * 0.18,   9, 0.98, true  ],
-      [  sz * 0.40,  19, 0.84, false ],
-      [ -sz * 0.12,  13, 0.72, true  ],
-    ]
-    return blades.map(([dx, tilt, hf, dark], i) => (
-      <path key={i} d={bladePath(cx + dx, groundY, sz * hf, tilt)}
-        fill={dark ? GRASS_D : GRASS_L} />
-    ))
+  const stem = ({ x, g, top, curve, width }) => (
+    <g>
+      <path d={`M ${x} ${g} Q ${x + curve} ${g - (g - top) * 0.5} ${x} ${top}`} stroke={STEM} strokeWidth={width} strokeLinecap="round" fill="none" />
+      <path d={`M ${x + width * 0.22} ${g - 2} Q ${x + curve + width * 0.22} ${g - (g - top) * 0.5} ${x + width * 0.22} ${top + 3}`} stroke="#6fd08f" strokeOpacity="0.35" strokeWidth={Math.max(0.6, width * 0.28)} strokeLinecap="round" fill="none" />
+    </g>
+  )
+
+  const roseBloom = ({ s, pal }) => {
+    const ph = s * 1.5
+    const [, , tip] = MEADOW_PALETTES[pal]
+    const r = s * 0.5
+    return (
+      <g>
+        {[0, 72, 144, 216, 288].map(a => (
+          <path key={`o${a}`} d={roundPetal(s, ph)} fill={petal(pal)} stroke="#ffffff" strokeOpacity="0.4" strokeWidth="0.7" transform={`rotate(${a})`} />
+        ))}
+        {[36, 108, 180, 252, 324].map(a => (
+          <path key={`i${a}`} d={roundPetal(s * 0.74, ph * 0.7)} fill={petal(pal)} stroke="#ffffff" strokeOpacity="0.5" strokeWidth="0.6" transform={`rotate(${a})`} />
+        ))}
+        <circle r={r} fill={cup(pal)} />
+        <path d={`M ${-r * 0.62} ${r * 0.1} A ${r * 0.6} ${r * 0.6} 0 1 1 ${r * 0.28} ${r * 0.55}`} fill="none" stroke={tip} strokeOpacity="0.8" strokeWidth={Math.max(0.8, s * 0.075)} strokeLinecap="round" />
+        <path d={`M ${-r * 0.22} ${-r * 0.05} A ${r * 0.26} ${r * 0.26} 0 1 1 ${r * 0.12} ${r * 0.22}`} fill="none" stroke={tip} strokeOpacity="0.7" strokeWidth={Math.max(0.7, s * 0.06)} strokeLinecap="round" />
+        <ellipse cx={-s * 0.5} cy={-s * 0.95} rx={s * 0.18} ry={s * 0.36} fill="#ffffff" opacity="0.28" transform={`rotate(-32 ${-s * 0.5} ${-s * 0.95})`} />
+      </g>
+    )
   }
 
-  /* ── Flowers ── */
-  const FLOWERS = [
-    { x:62,   groundY:202, stemH:64,  pw:16, ph:25, n:5, type:"round", color:"#f590b8", hi:"#fac8da", center:"#d4a030", double:true,  sway:"ft-sway2" },
-    { x:168,  groundY:197, stemH:48,  pw:13, ph:20, n:8, type:"daisy", color:"#f8c0d5", hi:"#fde0ea", center:"#7c4028", double:false, sway:"ft-sway4" },
-    { x:285,  groundY:209, stemH:86,  pw:23, ph:35, n:5, type:"round", color:"#e878a8", hi:"#f5b0cc", center:"#d4a030", double:true,  sway:"ft-sway1" },
-    { x:395,  groundY:200, stemH:54,  pw:14, ph:22, n:5, type:"round", color:"#f8c0d5", hi:"#fde0ea", center:"#b07030", double:false, sway:"ft-sway3" },
-    { x:510,  groundY:207, stemH:76,  pw:20, ph:31, n:5, type:"round", color:"#c898d8", hi:"#e0c0ee", center:"#d4a030", double:true,  sway:"ft-sway5" },
-    { x:620,  groundY:196, stemH:46,  pw:12, ph:19, n:8, type:"daisy", color:"#f0aac5", hi:"#fad0e4", center:"#7c4028", double:false, sway:"ft-sway2" },
-    { x:740,  groundY:211, stemH:96,  pw:25, ph:38, n:5, type:"round", color:"#e878a8", hi:"#f5b0cc", center:"#d4a030", double:true,  sway:"ft-sway1" },
-    { x:862,  groundY:200, stemH:60,  pw:16, ph:24, n:6, type:"round", color:"#f590b8", hi:"#fac8da", center:"#b07030", double:false, sway:"ft-sway3" },
-    { x:978,  groundY:206, stemH:78,  pw:21, ph:32, n:5, type:"round", color:"#c898d8", hi:"#e0c0ee", center:"#d4a030", double:true,  sway:"ft-sway4" },
-    { x:1092, groundY:197, stemH:50,  pw:13, ph:21, n:8, type:"daisy", color:"#f8c0d5", hi:"#fde0ea", center:"#7c4028", double:false, sway:"ft-sway2" },
-    { x:1210, groundY:208, stemH:88,  pw:24, ph:37, n:5, type:"round", color:"#e878a8", hi:"#f5b0cc", center:"#d4a030", double:true,  sway:"ft-sway5" },
-    { x:1320, groundY:199, stemH:56,  pw:15, ph:23, n:5, type:"round", color:"#f0aac5", hi:"#fad0e4", center:"#d4a030", double:false, sway:"ft-sway3" },
-    { x:1400, groundY:204, stemH:68,  pw:18, ph:27, n:5, type:"round", color:"#f590b8", hi:"#fac8da", center:"#d4a030", double:true,  sway:"ft-sway1" },
-  ]
+  const daisyBloom = ({ s, pal }) => {
+    const ph = s * 1.55
+    const n = 10
+    const step = 360 / n
+    const angles = Array.from({ length: n }, (_, i) => i * step)
+    const [base] = MEADOW_PALETTES[pal]
+    return (
+      <g>
+        {angles.map(a => (
+          <path key={`b${a}`} d={slimPetal(s * 0.5, ph * 0.86)} fill={petal(pal)} opacity="0.8" transform={`rotate(${a + step / 2})`} />
+        ))}
+        {angles.map(a => (
+          <path key={`f${a}`} d={slimPetal(s * 0.56, ph)} fill={petal(pal)} stroke={base} strokeOpacity="0.3" strokeWidth="0.5" transform={`rotate(${a})`} />
+        ))}
+        <circle r={s * 0.5} fill={GOLD} />
+        {Array.from({ length: 12 }, (_, i) => {
+          const a = rad(i * 30)
+          return <circle key={`d${i}`} cx={Math.cos(a) * s * 0.36} cy={Math.sin(a) * s * 0.36} r={s * 0.055} fill="#a8650c" opacity="0.55" />
+        })}
+        <circle cx={-s * 0.14} cy={-s * 0.15} r={s * 0.15} fill="#ffffff" opacity="0.5" />
+      </g>
+    )
+  }
 
-  /* ── Standalone grass tufts between flowers ── */
-  const GRASS = [
-    { x:18,   groundY:198, sz:30, sway:"ft-sway3" },
-    { x:65,   groundY:197, sz:22, sway:"ft-sway1" },
-    { x:115,  groundY:197, sz:38, sway:"ft-sway5" },
-    { x:170,  groundY:198, sz:20, sway:"ft-sway3" },
-    { x:226,  groundY:199, sz:33, sway:"ft-sway2" },
-    { x:282,  groundY:197, sz:24, sway:"ft-sway4" },
-    { x:340,  groundY:197, sz:37, sway:"ft-sway4" },
-    { x:395,  groundY:198, sz:21, sway:"ft-sway2" },
-    { x:452,  groundY:198, sz:30, sway:"ft-sway1" },
-    { x:508,  groundY:197, sz:23, sway:"ft-sway5" },
-    { x:565,  groundY:197, sz:40, sway:"ft-sway3" },
-    { x:622,  groundY:198, sz:22, sway:"ft-sway1" },
-    { x:680,  groundY:198, sz:33, sway:"ft-sway5" },
-    { x:740,  groundY:197, sz:26, sway:"ft-sway3" },
-    { x:800,  groundY:198, sz:43, sway:"ft-sway2" },
-    { x:860,  groundY:198, sz:22, sway:"ft-sway4" },
-    { x:920,  groundY:197, sz:34, sway:"ft-sway4" },
-    { x:978,  groundY:198, sz:24, sway:"ft-sway2" },
-    { x:1035, groundY:198, sz:37, sway:"ft-sway1" },
-    { x:1093, groundY:197, sz:21, sway:"ft-sway5" },
-    { x:1151, groundY:198, sz:30, sway:"ft-sway3" },
-    { x:1208, groundY:197, sz:23, sway:"ft-sway1" },
-    { x:1265, groundY:197, sz:40, sway:"ft-sway5" },
-    { x:1313, groundY:198, sz:22, sway:"ft-sway3" },
-    { x:1362, groundY:198, sz:33, sway:"ft-sway2" },
-    { x:1432, groundY:198, sz:27, sway:"ft-sway4" },
-  ]
+  const tulipBloom = ({ s, pal }) => {
+    const W = s * 1.05
+    const H = s * 2.1
+    const [base] = MEADOW_PALETTES[pal]
+    const side = dir =>
+      `M 0 0 C ${dir * -W} ${-H * 0.08}, ${dir * -W * 1.05} ${-H * 0.72}, ${dir * -W * 0.62} ${-H} ` +
+      `C ${dir * -W * 0.35} ${-H * 0.78}, ${dir * -W * 0.12} ${-H * 0.55}, 0 ${-H * 0.42} Z`
+    const front = `M 0 0 C ${-W * 0.8} ${-H * 0.12}, ${-W * 0.62} ${-H * 0.86}, 0 ${-H * 1.04} C ${W * 0.62} ${-H * 0.86}, ${W * 0.8} ${-H * 0.12}, 0 0 Z`
+    return (
+      <g>
+        <path d={side(1)} fill={petal(pal)} />
+        <path d={side(-1)} fill={petal(pal)} />
+        <path d={side(1)} fill={base} opacity="0.22" />
+        <path d={side(-1)} fill={base} opacity="0.22" />
+        <path d={front} fill={petal(pal)} stroke="#ffffff" strokeOpacity="0.4" strokeWidth="0.7" />
+        <path d={`M 0 ${-H * 0.14} C ${-W * 0.08} ${-H * 0.5}, ${-W * 0.06} ${-H * 0.8}, 0 ${-H * 0.98}`} fill="none" stroke="#ffffff" strokeOpacity="0.4" strokeWidth="1" strokeLinecap="round" />
+      </g>
+    )
+  }
 
-  const groundFrontPath = `
-    M0,270 L0,192
-    C30,188 55,186 90,190 C125,194 148,196 185,192
-    C222,188 248,182 285,185 C322,188 348,194 385,192
-    C415,190 440,184 480,186 C520,188 545,194 585,192
-    C620,190 645,183 685,185 C725,187 750,193 790,192
-    C825,191 850,184 892,186 C934,188 958,194 998,192
-    C1030,190 1055,183 1095,185 C1135,187 1160,193 1200,192
-    C1232,191 1258,184 1300,186 C1342,188 1368,192 1408,190
-    C1428,189 1436,190 1440,192 L1440,270 Z`
+  const lavender = ({ x, top, h }) => {
+    const len = h * 0.42
+    const buds = []
+    for (let k = 0; k <= 8; k++) {
+      const t = k / 8
+      const y = top + len * t
+      const r = 2 + 2.4 * t
+      buds.push(
+        <ellipse key={`l${k}`} cx={x - r * 0.55} cy={y} rx={r * 0.55} ry={r * 0.95} fill={petal("lavender")} transform={`rotate(-24 ${x - r * 0.55} ${y})`} />,
+        <ellipse key={`r${k}`} cx={x + r * 0.55} cy={y + r * 0.4} rx={r * 0.55} ry={r * 0.95} fill={petal("lavender")} transform={`rotate(24 ${x + r * 0.55} ${y + r * 0.4})`} />
+      )
+    }
+    return (
+      <g>
+        {buds}
+        <ellipse cx={x} cy={top - 2.5} rx={1.6} ry={3} fill={petal("lavender")} />
+      </g>
+    )
+  }
 
-  const groundBackPath = `
-    M0,270 L0,206
-    C90,198 180,194 270,200 C360,206 440,200 540,194
-    C640,188 720,196 810,200 C900,204 980,196 1080,192
-    C1180,188 1260,196 1360,198 C1400,199 1425,197 1440,200
-    L1440,270 Z`
+  const breath = ({ x, top }) => {
+    const sprigs = [[-14, -10], [-5, -18], [6, -16], [15, -8], [0, -6]]
+    return (
+      <g>
+        {sprigs.map(([dx, dy], i) => (
+          <g key={i}>
+            <path d={`M ${x} ${top + 8} Q ${x + dx * 0.4} ${top + dy * 0.2} ${x + dx} ${top + dy}`} stroke={STEM} strokeWidth="0.9" fill="none" strokeLinecap="round" />
+            {[[0, 0, 2.6], [2.6, 1.6, 1.9], [-2.4, 1.8, 2], [0.6, -2.6, 1.8]].map(([ox, oy, r], j) => (
+              <circle key={j} cx={x + dx + ox} cy={top + dy + oy} r={r} fill="#fff3f8" stroke="#e8a3bf" strokeOpacity="0.9" strokeWidth="0.6" />
+            ))}
+          </g>
+        ))}
+      </g>
+    )
+  }
+
+  const bud = ({ x, top, pal }) => {
+    const s = 7.5
+    return (
+      <g transform={`translate(${x}, ${top})`}>
+        <path d={`M 0 2 C ${-s * 0.75} ${-s * 0.3}, ${-s * 0.55} ${-s * 1.5}, 0 ${-s * 2} C ${s * 0.55} ${-s * 1.5}, ${s * 0.75} ${-s * 0.3}, 0 2 Z`} fill={petal(pal)} stroke="#ffffff" strokeOpacity="0.45" strokeWidth="0.6" />
+        {leaf({ x: 0, y: 3, len: s * 1.1, tilt: -30 })}
+        {leaf({ x: 0, y: 3, len: s * 1.1, tilt: 30 })}
+      </g>
+    )
+  }
+
+  const viewBox = narrow ? "300 0 840 260" : "0 0 1440 260"
 
   return (
     <div className="ft-flower-border" aria-hidden="true"
       style={{ display:"block", width:"100%", lineHeight:0, marginBottom:"-8px", pointerEvents:"none", backgroundColor:"transparent" }}>
-      <svg viewBox="0 0 1440 260" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"
-        style={{ display:"block", width:"100%", height:"clamp(60px, 18vw, 230px)" }}>
+      <svg viewBox={viewBox} preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"
+        style={narrow
+          ? { display:"block", width:"100%", height:"auto", aspectRatio:"840 / 260" }
+          : { display:"block", width:"100%", height:"clamp(60px, 18vw, 230px)" }}>
+        <defs>
+          {Object.entries(MEADOW_PALETTES).map(([key, [base, mid, tip]]) => (
+            <linearGradient key={`p${key}`} id={`${uid}-p-${key}`} x1="0.5" y1="1" x2="0.5" y2="0">
+              <stop offset="0%" stopColor={base} />
+              <stop offset="55%" stopColor={mid} />
+              <stop offset="100%" stopColor={tip} />
+            </linearGradient>
+          ))}
+          {Object.entries(MEADOW_PALETTES).map(([key, [base, mid]]) => (
+            <radialGradient key={`c${key}`} id={`${uid}-c-${key}`} cx="45%" cy="40%" r="65%">
+              <stop offset="0%" stopColor={base} />
+              <stop offset="100%" stopColor={mid} />
+            </radialGradient>
+          ))}
+          <radialGradient id={`${uid}-gold`} cx="40%" cy="35%" r="70%">
+            <stop offset="0%" stopColor="#FFF6CF" />
+            <stop offset="55%" stopColor="#F5C443" />
+            <stop offset="100%" stopColor="#C98A14" />
+          </radialGradient>
+          <linearGradient id={`${uid}-leaf`} x1="0" y1="1" x2="1" y2="0">
+            <stop offset="0%" stopColor="#0C573E" />
+            <stop offset="55%" stopColor="#2E8B34" />
+            <stop offset="100%" stopColor="#7DD38E" />
+          </linearGradient>
+          <linearGradient id={`${uid}-grassL`} x1="0.5" y1="1" x2="0.5" y2="0">
+            <stop offset="0%" stopColor="#17714a" />
+            <stop offset="100%" stopColor="#5cc27c" />
+          </linearGradient>
+          <linearGradient id={`${uid}-grassD`} x1="0.5" y1="1" x2="0.5" y2="0">
+            <stop offset="0%" stopColor="#0e5236" />
+            <stop offset="100%" stopColor="#2a9a5c" />
+          </linearGradient>
+        </defs>
 
         {/* Back ground */}
-        <path fill={GROUND2} fillOpacity="0.55" d={groundBackPath} />
+        <path fill="#0e6b53" fillOpacity="0.55" d={GROUND_BACK_PATH} />
 
-        {/* Standalone grass tufts — drawn first so flowers sit on top */}
-        {GRASS.map((g, idx) => (
-          <g key={`gt-${idx}`} className={g.sway}
-            style={{ transformOrigin: `${g.x}px ${g.groundY}px` }}>
-            {grassTuft(g.x, g.groundY, g.sz)}
+        {/* Grass tufts, drawn first so flowers sit on top */}
+        {MEADOW_GRASS.map(([x, g, sz, sway], idx) => (
+          <g key={`gt-${idx}`} className={sway} style={{ transformOrigin: `${x}px ${g}px` }}>
+            {grassTuft(x, g, sz)}
           </g>
         ))}
 
-        {/* Flowers with grass tuft at base */}
-        {FLOWERS.map((f, idx) => {
-          const bloomY = f.groundY - f.stemH
-          const leaf1Y = f.groundY - f.stemH * 0.38
-          const leaf2Y = f.groundY - f.stemH * 0.58
-          const step   = 360 / f.n
-          const angles = Array.from({ length: f.n }, (_, i) => i * step)
-          const pd     = f.type === "daisy" ? daisyPetal : roundPetal
-          const curve  = [5, -4, 3, -5, 4, -3, 2][idx % 7]
-
+        {/* Fillers: lavender, baby's breath and buds */}
+        {MEADOW_FILLERS.map((f, idx) => {
+          const top = f.g - f.h
+          const curve = [3, -3, 2, -4, 3][idx % 5]
           return (
-            <g key={idx} className={f.sway}
-              style={{ transformOrigin: `${f.x}px ${f.groundY}px` }}>
+            <g key={`fl-${idx}`} className={f.sway} style={{ transformOrigin: `${f.x}px ${f.g}px` }}>
+              {stem({ x: f.x, g: f.g, top, curve, width: 1.6 })}
+              {f.kind === "lavender" && leaf({ x: f.x, y: f.g - f.h * 0.22, len: f.h * 0.24, tilt: -38 })}
+              {f.kind === "lavender" && lavender({ x: f.x, top, h: f.h })}
+              {f.kind === "breath" && breath({ x: f.x, top })}
+              {f.kind === "bud" && leaf({ x: f.x, y: f.g - f.h * 0.35, len: f.h * 0.3, tilt: 36 })}
+              {f.kind === "bud" && bud({ x: f.x, top, pal: f.pal })}
+            </g>
+          )
+        })}
 
-              {/* Tiny grass tuft at stem root */}
-              {grassTuft(f.x, f.groundY, f.pw * 0.9)}
-
-              {/* Stem */}
-              <path
-                d={`M ${f.x} ${f.groundY} Q ${f.x + curve} ${f.groundY - f.stemH * 0.5} ${f.x} ${bloomY}`}
-                stroke={STEM_C} strokeWidth={f.pw > 20 ? 3.0 : 2.3}
-                strokeLinecap="round" fill="none"
-              />
-
-              {/* Leaves */}
-              <path d={leafPath(f.x, leaf1Y, f.stemH * 0.30, -34)} fill={LEAF_C} />
-              <path d={leafPath(f.x, leaf2Y, f.stemH * 0.26, 40)}  fill={LEAF_D} />
-
-              {/* Bloom */}
-              <g transform={`translate(${f.x}, ${bloomY})`}>
-                {/* Back petal layer */}
-                {f.double && angles.map((a, i) => (
-                  <path key={`b${i}`} d={pd(f.pw * 0.80, f.ph * 0.88)} fill={f.hi}
-                    fillOpacity="0.92" transform={`rotate(${a + step * 0.5})`} />
-                ))}
-                {/* Main petals */}
-                {angles.map((a, i) => (
-                  <path key={`p${i}`} d={pd(f.pw, f.ph)} fill={f.color}
-                    transform={`rotate(${a})`} />
-                ))}
-                {/* Inner highlight sheen */}
-                {angles.map((a, i) => (
-                  <path key={`s${i}`} d={pd(f.pw * 0.44, f.ph * 0.66)} fill="white"
-                    fillOpacity="0.15" transform={`rotate(${a})`} />
-                ))}
-                {/* Center disk + inner shadow */}
-                <circle cx="0" cy="0" r={f.pw * 0.60} fill={f.center} />
-                <circle cx="0" cy="0" r={f.pw * 0.32} fill="#5a2c10" fillOpacity="0.32" />
-                {/* Stamen ring dots */}
-                {Array.from({ length: 5 }, (_, i) => {
-                  const a = (i * 72 * Math.PI) / 180
-                  return (
-                    <circle key={`st${i}`}
-                      cx={Math.cos(a) * f.pw * 0.44} cy={Math.sin(a) * f.pw * 0.44}
-                      r={f.pw * 0.07} fill="#5a2c10" fillOpacity="0.28" />
-                  )
-                })}
+        {/* Main flowers */}
+        {MEADOW_FLOWERS.map((f, idx) => {
+          const top = f.g - f.h
+          const curve = [5, -4, 3, -5, 4, -3, 2][idx % 7]
+          const tulip = f.kind === "tulip"
+          return (
+            <g key={`fw-${idx}`} className={f.sway} style={{ transformOrigin: `${f.x}px ${f.g}px` }}>
+              {grassTuft(f.x, f.g, f.s * 0.9)}
+              {stem({ x: f.x, g: f.g, top, curve: tulip ? curve * 0.4 : curve, width: f.s > 20 ? 3 : 2.3 })}
+              {tulip ? (
+                <>
+                  <path d={bladePath(f.x - 2, f.g, f.h * 0.72, -12)} fill={LEAF} />
+                  <path d={bladePath(f.x + 2, f.g, f.h * 0.6, 15)} fill={LEAF} />
+                </>
+              ) : (
+                <>
+                  {leaf({ x: f.x, y: f.g - f.h * 0.36, len: f.h * 0.3, tilt: -36 })}
+                  {leaf({ x: f.x, y: f.g - f.h * 0.58, len: f.h * 0.26, tilt: 40 })}
+                </>
+              )}
+              <g transform={`translate(${f.x}, ${top})`}>
+                {f.kind === "rose" && roseBloom({ s: f.s, pal: f.pal })}
+                {f.kind === "daisy" && daisyBloom({ s: f.s, pal: f.pal })}
+                {tulip && tulipBloom({ s: f.s, pal: f.pal })}
               </g>
             </g>
           )
         })}
 
-        {/* Front ground — y extends to 270 so no seam shows */}
-        <path fill={GROUND} d={groundFrontPath} />
+        {/* Front ground; y extends to 270 so no seam shows */}
+        <path fill={FOOTER_BG} d={GROUND_FRONT_PATH} />
+        <path d={GROUND_RIM_PATH} fill="none" stroke="#3fae73" strokeOpacity="0.35" strokeWidth="2" />
       </svg>
     </div>
   )

@@ -607,15 +607,27 @@ def get_wishlist(
     if not product_ids:
         return []
 
-    products = db.query(Product).filter(Product.id.in_(product_ids), Product.is_visible == True).all()
+    products = (
+        db.query(Product)
+        .options(joinedload(Product.inventory))
+        .filter(Product.id.in_(product_ids), Product.is_visible == True)
+        .all()
+    )
 
     # Same product payload the Shop uses, so wishlist cards show stock, sale price, etc.
-    from app.api.v1.routes.products import serialize_product
+    from app.api.v1.routes.products import serialize_product, _prefetch_recipe_stocks
+
+    try:
+        recipe_stocks = _prefetch_recipe_stocks(db, products)
+    except Exception as exc:
+        print(f"Wishlist recipe stock prefetch failed: {type(exc).__name__}: {exc}")
+        db.rollback()
+        recipe_stocks = None
 
     result = []
     for p in products:
         try:
-            result.append(serialize_product(p, db, branch))
+            result.append(serialize_product(p, db, branch, recipe_stocks))
         except Exception as exc:
             print(f"Wishlist product serialize fallback for {p.id}: {type(exc).__name__}: {exc}")
             db.rollback()

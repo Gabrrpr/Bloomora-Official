@@ -2,6 +2,7 @@ import { useState, useEffect } from "react"
 import { useTheme } from "../../context/ThemeContext"
 import { api } from "../../services/api.js"
 import SaveToast from "../../components/SaveToast"
+import { LegalPreview, LEGAL_PAGE_FOR_TAB, LEGAL_POLICY_COLORS } from "../../components/LegalLayout"
 import {
   SETTINGS_PATH,
   TERMS_KEY, PRIVACY_KEY, ORDERING_KEY, COOKIE_KEY,
@@ -194,64 +195,6 @@ function DocEditor({ doc, onChange, t, isDark }) {
   )
 }
 
-// ─── Live preview (mirrors the public legal page) ─────────────────────────────
-function DocPreview({ doc, isDark }) {
-  const cardBg    = isDark ? "#1a2332" : "white"
-  const cardBdr   = isDark ? "#1e293b" : "#e5e7eb"
-  const bodyC     = isDark ? "#cbd5e1" : "#4b5563"
-  const sectionHC = isDark ? "#f1f5f9" : "#1e293b"
-  const divC      = isDark ? "#1e293b" : "#f0f0f0"
-  const noteBg    = isDark ? "rgba(251,191,36,0.1)" : "#fefce8"
-  const noteBdr   = isDark ? "rgba(251,191,36,0.3)" : "#fde68a"
-  const noteTxt   = isDark ? "#fcd34d" : "#92400e"
-
-  const sections = doc.sections || []
-
-  return (
-    <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: cardBg, border: `1px solid ${cardBdr}` }}>
-      {/* hero band */}
-      <div style={{ background: `linear-gradient(135deg,${DG} 0%,${G} 100%)`, padding: "24px 22px" }}>
-        <div className="flex items-center gap-2 mb-3">
-          <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ backgroundColor: "rgba(255,255,255,0.15)" }}>
-            <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-          </div>
-          <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "#86efac" }}>Legal Document</span>
-        </div>
-        <h1 className="text-xl font-bold text-white mb-1">{doc.docTitle || "(document title)"}</h1>
-        <p style={{ color: "rgba(255,255,255,0.72)", fontSize: "12px" }}>{doc.docSubtitle || "(subtitle)"}</p>
-        <div className="flex flex-wrap items-center gap-2 mt-3 text-[11px]" style={{ color: "rgba(255,255,255,0.52)" }}>
-          {doc.effectiveDate && <span>Effective Date: {doc.effectiveDate}</span>}
-          {doc.effectiveDate && doc.lastUpdated && <span>•</span>}
-          {doc.lastUpdated && <span>Last Updated: {doc.lastUpdated}</span>}
-        </div>
-      </div>
-
-      {/* body */}
-      <div className="px-5 py-6 space-y-5">
-        {doc.notice && (
-          <div className="p-3 rounded-xl text-[12px] font-medium" style={{ backgroundColor: noteBg, border: `1px solid ${noteBdr}`, color: noteTxt }}>
-            {doc.notice}
-          </div>
-        )}
-        {sections.length === 0 ? (
-          <p className="text-sm text-center py-8" style={{ color: bodyC }}>Add a section to preview it here.</p>
-        ) : (
-          sections.map((s, i) => (
-            <section key={i}>
-              <h2 className="text-sm font-bold mb-2 pb-1.5" style={{ color: sectionHC, borderBottom: `1px solid ${divC}` }}>
-                {s.title || "(section heading)"}
-              </h2>
-              <p className="text-[12px] leading-relaxed" style={{ color: bodyC }}>
-                {s.content || "(section body)"}
-              </p>
-            </section>
-          ))
-        )}
-      </div>
-    </div>
-  )
-}
-
 // ─── Main ─────────────────────────────────────────────────────────────────────
 export default function AdminLegal() {
   const { isDark } = useTheme()
@@ -374,10 +317,14 @@ export default function AdminLegal() {
       <div className={`inline-flex p-1 rounded-lg gap-1 ${entered ? "" : "legal-rise"}`} style={{ backgroundColor: t.badgeBg, border: `1px solid ${t.cardBorder}`, animationDelay: "0.18s" }}>
         {TABS.map(tab => {
           const on = activeTab === tab.id
+          // Each policy keeps its own color, matching the customer policy pages.
+          const pc = LEGAL_POLICY_COLORS[LEGAL_PAGE_FOR_TAB[tab.id]] || {}
+          const tone = isDark ? pc.night : pc.accent
           return (
             <button key={tab.id} onClick={() => setActiveTab(tab.id)}
-              className="px-4 py-1.5 rounded-md text-xs font-semibold transition-all"
-              style={{ backgroundColor: on ? t.surfaceBg : "transparent", color: on ? (isDark ? "#4ade80" : DG) : t.textSecondary, boxShadow: on ? "0 1px 3px rgba(0,0,0,0.12)" : "none" }}>
+              className="flex items-center gap-1.5 px-4 py-1.5 rounded-md text-xs font-semibold transition-all"
+              style={{ backgroundColor: on ? t.surfaceBg : "transparent", color: on ? tone : t.textSecondary, boxShadow: on ? "0 1px 3px rgba(0,0,0,0.12)" : "none" }}>
+              <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: tone, opacity: on ? 1 : 0.55 }} />
               {tab.label}
             </button>
           )
@@ -395,9 +342,10 @@ export default function AdminLegal() {
               <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
             </svg>
             <p className="text-xs font-bold uppercase tracking-wider" style={{ color: t.textMuted }}>Live Preview</p>
+            <span className="text-[11px]" style={{ color: t.textMuted }}>· how customers see this policy</span>
           </div>
           <div className="xl:sticky xl:top-4">
-            <DocPreview doc={currentDoc} isDark={isDark} />
+            <LegalPreview doc={currentDoc} page={LEGAL_PAGE_FOR_TAB[activeTab]} isDark={isDark} />
           </div>
         </div>
       </div>

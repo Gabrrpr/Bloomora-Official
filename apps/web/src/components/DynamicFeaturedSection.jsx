@@ -3,6 +3,7 @@ import { useTheme } from "../context/ThemeContext"
 import { api } from "../services/api"
 import { useCurrency } from "../context/CuurencyContext" 
 import SkeletonImage from "./SkeletonImage"
+import { FlowerMark } from "./FlowerLoader.jsx"
 
 const G  = "#2E8B34"
 const DG = "#0C573E"
@@ -53,42 +54,13 @@ const GLOW_BORDER_CSS = `
   @media (prefers-reduced-motion: reduce) {
     .bloom-glow-border::before { animation: none; }
   }
-
-  @keyframes dfspetalBloom {
-    0%, 100% { opacity: 0.2; }
-    50%       { opacity: 1;   }
-  }
 `
 
 // ── Inline flower petal loader (namespaced: dfs) ────────────────────────────
 function DFSLoader() {
-  const petals = [
-    { angle: 0,   color: "#f48fb1" },
-    { angle: 60,  color: "#ec407a" },
-    { angle: 120, color: "#e91e63" },
-    { angle: 180, color: "#f06292" },
-    { angle: 240, color: "#c2185b" },
-    { angle: 300, color: "#f48fb1" },
-  ]
   return (
     <div className="w-full py-24 flex flex-col items-center justify-center gap-4">
-      <svg width="100" height="100" viewBox="0 0 100 100">
-        {petals.map(({ angle, color }, i) => (
-          <g key={i} transform={`rotate(${angle} 50 50)`}>
-            <ellipse
-              cx="50" cy="27" rx="9.5" ry="21"
-              fill={color}
-              style={{
-                animation: `dfspetalBloom 1.4s ease-in-out ${(i * 0.2).toFixed(2)}s infinite`,
-                animationFillMode: "both",
-              }}
-            />
-          </g>
-        ))}
-        <circle cx="50" cy="50" r="12" fill="#2E8B34" />
-        <circle cx="50" cy="50" r="7" fill="#f9c6d0" />
-        <circle cx="50" cy="50" r="3.5" fill="#fff" opacity="0.7" />
-      </svg>
+      <FlowerMark size={100} />
       <p className="text-sm font-medium tracking-wide" style={{ color: "#6b7280" }}>
         Loading featured collections...
       </p>

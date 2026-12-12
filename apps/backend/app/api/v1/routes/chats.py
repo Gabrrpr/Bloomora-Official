@@ -445,6 +445,17 @@ def get_all_conversations(
 
     return ConversationList(conversations=conversations)
 
+@router.delete("/conversations/{user_id}", response_model=dict)
+def delete_conversation(
+    user_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    """Delete a customer's whole conversation with the shop (staff only)."""
+    deleted = db.query(Chat).filter(Chat.user_id == user_id).delete(synchronize_session=False)
+    db.commit()
+    return {"status": "success", "customer_id": str(user_id), "deleted_messages": deleted}
+
 @router.patch("/history/{user_id}/read")
 def mark_messages_as_read(
     user_id: str,
@@ -467,7 +478,7 @@ def mark_messages_as_read(
 SUPPORT_STATUS_KEY = "support_chat_status"
 URGENT_CONTEXT_ID = "urgent-request"
 URGENT_COOLDOWN = timedelta(minutes=5)
-SHOP_VIBER_NUMBER = "0918 902 2409"
+SHOP_VIBER_NUMBER = "0918 902 2401"
 
 
 def _support_status(db: Session) -> dict:

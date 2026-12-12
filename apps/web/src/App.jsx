@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { CurrencyProvider } from "./context/CuurencyContext";
 import { ThemeProvider, useTheme } from "./context/ThemeContext";
@@ -35,6 +35,8 @@ import ChatWidget from "./components/ChatWidget";
 import PageReveal from "./components/PageReveal.jsx";
 import CookieConsent from "./components/CookieConsent";
 import AdPopup from "./components/AdPopup";
+import TestingDisclaimerBanner, { TESTING_DISCLAIMER_SESSION_KEY } from "./components/TestingDisclaimerBanner";
+import { FlowerMark } from "./components/FlowerLoader";
 import WorldClock from "./pages/customer/WorldClock";
 import WriteReviewPage from "./pages/customer/WriteReviewPage";
 import Profile from "./pages/customer/Profile";
@@ -49,6 +51,7 @@ const DARK_CSS = `
 `;
 
 const AUTH_PAGES = ["login", "register", "forgot-password", "terms", "activate-staff"];
+const POLICY_PAGES = ["terms", "privacy", "cookie-policy", "ordering-fulfillment"];
 const isPreview = new URLSearchParams(window.location.search).get("preview") === "true";
 
 function AppContent() {
@@ -71,7 +74,11 @@ function AppContent() {
   });
   
   const [cartCount, setCartCount] = useState(0);
-  const [prevPage, setPrevPage] = useState("login");
+  // The page someone was on before opening the policies, so "Back" leaves the
+  // policies even after hopping between several of them.
+  const policyReturnRef = useRef("home");
+  const pageRef = useRef(page);
+  pageRef.current = page;
   const [selectedOrderId, setSelectedOrderId] = useState(null);
   const [activeShopCategory, setActiveShopCategory] = useState("All");
   // null until the admin setting arrives, so the home page never flashes the
@@ -85,7 +92,14 @@ function AppContent() {
   const [activeAdId, setActiveAdId] = useState("1");
   const [activeAdvertisement, setActiveAdvertisement] = useState(null);
   const [authTransition, setAuthTransition] = useState(null);
-  const pageRef = useRef(page);
+  // "Still in testing" notice, shown once per visit before the other popups.
+  const [showTestingDisclaimer, setShowTestingDisclaimer] = useState(() =>
+    !sessionStorage.getItem(TESTING_DISCLAIMER_SESSION_KEY)
+  );
+  const handleAcceptTestingDisclaimer = useCallback(() => {
+    sessionStorage.setItem(TESTING_DISCLAIMER_SESSION_KEY, "1");
+    setShowTestingDisclaimer(false);
+  }, []);
 
   useEffect(() => {
     const handleAuthTransition = (event) => {
@@ -147,6 +161,12 @@ function AppContent() {
       } else if (path.includes("activate-staff")) setPage("activate-staff");
       else if (path.includes("/confirmation")) setPage("confirmation");
       else if (path === "/" || path === "") setPage("home");
+      else {
+        // Browser back/forward into or out of a policy page.
+        const name = path.replace(/^\/+|\/+$/g, "");
+        if (POLICY_PAGES.includes(name)) setPage(name);
+        else if (POLICY_PAGES.includes(pageRef.current) && name) setPage(name);
+      }
     };
     window.addEventListener("popstate", handleLocationChange);
     return () => window.removeEventListener("popstate", handleLocationChange);
@@ -188,7 +208,9 @@ function AppContent() {
       window.dispatchEvent(new CustomEvent("bloomora:auth-transition", { detail: { type: "auth" } }));
     }
 
-    setPrevPage(page);
+    if (POLICY_PAGES.includes(to) && !POLICY_PAGES.includes(page)) {
+      policyReturnRef.current = page === "oauth-callback" ? "home" : page;
+    }
     setPage(to);
 
     // 🚀 THE FIX: Force the browser address bar to update so refreshes work perfectly
@@ -196,6 +218,11 @@ function AppContent() {
     window.history.pushState({}, "", newUrl);
     
     window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const leavePolicies = () => {
+    const back = policyReturnRef.current || "home";
+    navigate(back, back === "shop" ? activeShopCategory : null);
   };
 
   // 2. LOADING GUARD
@@ -223,14 +250,14 @@ function AppContent() {
       if (page === "login") return <Login onNavigate={navigate} />;
       if (page === "register") return <Register onNavigate={navigate} />;
       if (page === "forgot-password") return <ForgotPassword onNavigate={navigate} />;
-      if (page === "terms") return <TermsAndConditions onNavigate={navigate} onBack={() => navigate(prevPage)} />;
+      if (page === "terms") return <TermsAndConditions onNavigate={navigate} onBack={leavePolicies} />;
       if (page === "activate-staff") return <ActivateStaff onNavigate={navigate} />;
     }
 
     // Standalone legal pages (their own back bar, no customer navbar) — like Terms.
-    if (page === "privacy") return <DataPrivacyPolicy onNavigate={navigate} onBack={() => navigate(prevPage)} />;
-    if (page === "ordering-fulfillment") return <OrderingAndFulfillment onNavigate={navigate} onBack={() => navigate(prevPage)} />;
-    if (page === "cookie-policy") return <CookiePolicy onNavigate={navigate} onBack={() => navigate(prevPage)} />;
+    if (page === "privacy") return <DataPrivacyPolicy onNavigate={navigate} onBack={leavePolicies} />;
+    if (page === "ordering-fulfillment") return <OrderingAndFulfillment onNavigate={navigate} onBack={leavePolicies} />;
+    if (page === "cookie-policy") return <CookiePolicy onNavigate={navigate} onBack={leavePolicies} />;
 
     return (
       <>
@@ -275,10 +302,6 @@ function AppContent() {
   return (
     <>
       <style>{`
-        @keyframes adminPetalBloom {
-          0%, 100% { opacity: 0.2; }
-          50% { opacity: 1; }
-        }
         @keyframes authOverlayFadeIn {
           from { opacity: 0; }
           to { opacity: 1; }
@@ -292,17 +315,7 @@ function AppContent() {
           className={`fixed inset-0 z-[99999] flex items-center justify-center bg-white/95 auth-overlay-enter`}
         >
           <div className="flex flex-col items-center gap-3">
-            <svg width="96" height="96" viewBox="0 0 100 100">
-              {[0, 60, 120, 180, 240, 300].map((angle, i) => (
-                <g key={angle} transform={`rotate(${angle} 50 50)`}>
-                  <ellipse cx="50" cy="27" rx="9.5" ry="21" fill={["#f48fb1", "#ec407a", "#e91e63", "#f06292", "#c2185b", "#f48fb1"][i]}
-                    style={{ animation: `adminPetalBloom 1.4s ease-in-out ${(i * 0.2).toFixed(2)}s infinite`, animationFillMode: "both" }} />
-                </g>
-              ))}
-              <circle cx="50" cy="50" r="12" fill="#2E8B34" />
-              <circle cx="50" cy="50" r="7" fill="#f9c6d0" />
-              <circle cx="50" cy="50" r="3.5" fill="#fff" opacity="0.7" />
-            </svg>
+            <FlowerMark size={96} />
             <p className="text-sm font-semibold" style={{ color: "#0C573E" }}>
               {authTransition === "logout" ? "Signing you out..." : "Just a moment..."}
             </p>
@@ -317,7 +330,10 @@ function AppContent() {
           <a href="/admin" className="underline underline-offset-2 opacity-90 hover:opacity-100">Back to dashboard</a>
         </div>
       )}
-      {!AUTH_PAGES.includes(page) && page !== "admin" && !isPreview && (
+      {!AUTH_PAGES.includes(page) && page !== "admin" && !isPreview && showTestingDisclaimer && (
+        <TestingDisclaimerBanner modal onAccept={handleAcceptTestingDisclaimer} />
+      )}
+      {!AUTH_PAGES.includes(page) && page !== "admin" && !isPreview && !showTestingDisclaimer && (
         <>
           {showCookieConsent && <CookieConsent onAccept={handleAcceptCookies} />}
           {showAdPopup && <AdPopup advertisement={activeAdvertisement} adId={activeAdId} onClose={handleCloseAd} />}

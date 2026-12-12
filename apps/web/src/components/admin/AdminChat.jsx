@@ -4,6 +4,7 @@ import { useTheme } from "../../context/ThemeContext"
 import { api } from "../../services/api.js"
 import { chatWsUrl } from "../../config/api.js"
 import UnsendModal from "../../components/UnsendModal"
+import FlowerLoader from "../FlowerLoader.jsx"
 
 const DG = "#0C573E"
 const G = "#2E8B34"
@@ -26,42 +27,6 @@ const SENDING_MESSAGES = [
 ]
 
 // Animated flower shown while the chat is loading.
-function FlowerLoader({ message = "Loading...", isDark = false, size = 120, minHeight = "60vh" }) {
-  const petals = [
-    { angle: 0,   color: "#f48fb1" },
-    { angle: 60,  color: "#ec407a" },
-    { angle: 120, color: "#e91e63" },
-    { angle: 180, color: "#f06292" },
-    { angle: 240, color: "#c2185b" },
-    { angle: 300, color: "#f48fb1" },
-  ]
-  return (
-    <>
-      <style>{`
-        @keyframes adminPetalBloom {
-          0%, 100% { opacity: 0.2; }
-          50%       { opacity: 1;   }
-        }
-      `}</style>
-      <div className="flex flex-col items-center justify-center rounded-xl"
-        style={{ minHeight, backgroundColor: isDark ? "#0f172a" : "transparent" }}>
-        <svg width={size} height={size} viewBox="0 0 100 100">
-          {petals.map(({ angle, color }, i) => (
-            <g key={i} transform={`rotate(${angle} 50 50)`}>
-              <ellipse cx="50" cy="27" rx="9.5" ry="21" fill={color}
-                style={{ animation: `adminPetalBloom 1.4s ease-in-out ${(i * 0.2).toFixed(2)}s infinite`, animationFillMode: "both" }} />
-            </g>
-          ))}
-          <circle cx="50" cy="50" r="12" fill="#2E8B34" />
-          <circle cx="50" cy="50" r="7"  fill="#f9c6d0" />
-          <circle cx="50" cy="50" r="3.5" fill="#fff" opacity="0.7" />
-        </svg>
-        <p className="mt-4 text-sm font-medium tracking-wide" style={{ color: isDark ? "#94a3b8" : "#6b7280" }}>{message}</p>
-      </div>
-    </>
-  )
-}
-
 // Compact circular spinner (distinct from the full-page flower).
 function ConvoSpinner({ isDark, label = "Loading conversations…", minHeight = "40vh" }) {
   return (
@@ -199,6 +164,70 @@ function ConvoItem({ convo, isActive, onClick, isDark }) {
   )
 }
 
+// Confirm dialog for deleting a whole customer conversation.
+function DeleteChatModal({ name, messageCount, deleting, error, isDark, onCancel, onConfirm }) {
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === "Escape") onCancel() }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [onCancel])
+
+  const bg = isDark ? "#1e293b" : "#ffffff"
+  const text = isDark ? "#f1f5f9" : "#111827"
+  const sub = isDark ? "#94a3b8" : "#6b7280"
+  const border = isDark ? "#334155" : "#e5e7eb"
+  const danger = isDark ? "#f87171" : "#dc2626"
+
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" onClick={onCancel}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="delete-chat-title"
+        className="rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden"
+        style={{ backgroundColor: bg, border: `1px solid ${border}` }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="h-1.5" style={{ background: "linear-gradient(90deg,#f87171,#fb923c,#f472b6)" }} />
+        <div className="flex flex-col items-center text-center px-6 pt-6 pb-4">
+          <div className="flex items-center justify-center rounded-full mb-3" style={{ width: 52, height: 52, backgroundColor: isDark ? "rgba(248,113,113,0.16)" : "#fee2e2" }}>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={danger} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 6h18" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6M14 11v6" /><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+            </svg>
+          </div>
+          <h3 id="delete-chat-title" className="font-bold text-lg leading-tight" style={{ color: text }}>Delete this chat?</h3>
+          <p className="text-sm mt-2 leading-relaxed" style={{ color: sub }}>
+            The whole conversation with <span className="font-semibold" style={{ color: text }}>{name}</span>
+            {messageCount > 0 ? ` (${messageCount} message${messageCount === 1 ? "" : "s"})` : ""} will be removed for both you and the customer. This can't be undone.
+          </p>
+          {error && (
+            <p className="text-xs mt-3 px-3 py-2 rounded-lg w-full" style={{ color: danger, backgroundColor: isDark ? "rgba(248,113,113,0.1)" : "#fef2f2" }}>{error}</p>
+          )}
+        </div>
+        <div className="px-4 pb-4 flex gap-2">
+          <button
+            onClick={onCancel}
+            disabled={deleting}
+            className="flex-1 py-2.5 font-semibold text-sm rounded-xl transition-opacity disabled:opacity-50"
+            style={{ color: text, backgroundColor: isDark ? "rgba(148,163,184,0.12)" : "#f3f4f6" }}
+          >
+            Cancel
+          </button>
+          <button
+            onClick={onConfirm}
+            disabled={deleting}
+            className="flex-1 py-2.5 font-semibold text-sm rounded-xl text-white transition-opacity disabled:opacity-70 flex items-center justify-center gap-2"
+            style={{ backgroundColor: "#dc2626" }}
+          >
+            {deleting && <span className="inline-block w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />}
+            {deleting ? "Deleting..." : "Delete chat"}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function AdminProductModal({ product, onClose, isDark }) {
   if (!product) return null;
 
@@ -291,6 +320,8 @@ export default function AdminChat() {
   const [sending, setSending] = useState(false)
   const [sendingMsgIdx, setSendingMsgIdx] = useState(0)
   const [unsendModal, setUnsendModal] = useState({ isOpen: false, msgId: null });
+  // Delete-whole-conversation confirm: { open, deleting, error }
+  const [deleteChat, setDeleteChat] = useState({ open: false, deleting: false, error: "" });
   const [searchQuery, setSearchQuery] = useState("")
   const [searchPh, setSearchPh] = useState("")
   const [showQuickReplies, setShowQuickReplies] = useState(false)
@@ -411,6 +442,22 @@ export default function AdminChat() {
     setUnsendModal({ isOpen: false, msgId: null });
     setMessages(prev => prev.filter(m => m.id !== msgId));
     try { await api.deleteChatMessage(msgId); } catch (err) { console.error(err); }
+  }
+
+  const handleDeleteConversation = async () => {
+    const customerId = activeId;
+    if (!customerId) return;
+    setDeleteChat({ open: true, deleting: true, error: "" });
+    try {
+      await api.deleteConversation(customerId);
+      setConversations(prev => prev.filter(c => c.customer_id !== customerId));
+      setMessages([]);
+      setActiveId(null);
+      setDeleteChat({ open: false, deleting: false, error: "" });
+    } catch (err) {
+      console.error(err);
+      setDeleteChat({ open: true, deleting: false, error: err?.message || "Could not delete this chat. Please try again." });
+    }
   }
 
   const handleUnsendForYou = () => {
@@ -662,17 +709,34 @@ export default function AdminChat() {
                   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
                 </button>
                 <Avatar name={activeConvo?.user_name || "Customer"} imageUrl={activeConvo?.user_avatar || activeConvo?.profile_picture} size={30} />
-                <span className="text-sm font-semibold truncate" style={{ color: bodyTxt }}>{activeConvo?.user_name || "Customer"}</span>
+                <span className="text-sm font-semibold truncate flex-1 min-w-0" style={{ color: bodyTxt }}>{activeConvo?.user_name || "Customer"}</span>
+                <button
+                  onClick={() => setDeleteChat({ open: true, deleting: false, error: "" })}
+                  aria-label="Delete chat"
+                  title="Delete chat"
+                  className="p-2 rounded-lg flex-shrink-0"
+                  style={{ color: isDark ? "#f87171" : "#dc2626" }}
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                </button>
               </div>
               {/* Desktop header showing the active conversation's name */}
               <div className="hidden sm:flex items-center gap-3 px-6 py-3 border-b flex-shrink-0" style={{ borderColor: headerBdr, backgroundColor: headerBg }}>
                 <div className="flex-shrink-0">
                   <Avatar name={activeConvo?.user_name || "Customer"} imageUrl={activeConvo?.user_avatar || activeConvo?.profile_picture} size={40} />
                 </div>
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold truncate" style={{ color: bodyTxt }}>{activeConvo?.user_name || "Customer"}</p>
                   <p className="text-xs truncate" style={{ color: subTxt }}>{activeConvo?.user_email || "Customer"}</p>
                 </div>
+                <button
+                  onClick={() => setDeleteChat({ open: true, deleting: false, error: "" })}
+                  className="ac-del-chat flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold flex-shrink-0 transition-colors"
+                  style={{ color: isDark ? "#fca5a5" : "#b91c1c", border: `1px solid ${isDark ? "rgba(248,113,113,0.35)" : "#fecaca"}`, backgroundColor: isDark ? "rgba(248,113,113,0.08)" : "#fff5f5" }}
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                  Delete chat
+                </button>
               </div>
               <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5" style={{ backgroundColor: msgAreaBg }}>
                 {loadingMsgs ? (
@@ -802,6 +866,18 @@ export default function AdminChat() {
           )}
         </div>
       </div>
+
+      {deleteChat.open && (
+        <DeleteChatModal
+          name={activeConvo?.user_name || "this customer"}
+          messageCount={messages.length}
+          deleting={deleteChat.deleting}
+          error={deleteChat.error}
+          isDark={isDark}
+          onCancel={() => { if (!deleteChat.deleting) setDeleteChat({ open: false, deleting: false, error: "" }) }}
+          onConfirm={handleDeleteConversation}
+        />
+      )}
 
       <UnsendModal 
         isOpen={unsendModal.isOpen}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useTheme } from "../context/ThemeContext"
 import { api } from "../services/api.js"
 
@@ -87,8 +87,111 @@ function slideNumber(index) {
   return String(index + 1).padStart(2, "0")
 }
 
+// Headlines always show on exactly two lines. Admins can save them as one
+// line, so split at a typed line break, else after the first comma, else at
+// the word that best balances the two halves.
+function headlineLines(headline) {
+  const text = String(headline || "").trim()
+  if (!text) return ["Flowers for", "every story"]
+  if (text.includes("\n")) {
+    const [first, ...rest] = text.split("\n").map(part => part.trim()).filter(Boolean)
+    return rest.length ? [first, rest.join(" ")] : [first]
+  }
+  const comma = text.indexOf(", ")
+  if (comma > 0 && comma < text.length - 2) return [text.slice(0, comma + 1), text.slice(comma + 2)]
+  const words = text.split(/\s+/)
+  if (words.length < 2) return [text]
+  let best = 1
+  let bestGap = Infinity
+  for (let i = 1; i < words.length; i++) {
+    const gap = Math.abs(words.slice(0, i).join(" ").length - words.slice(i).join(" ").length)
+    if (gap < bestGap) { bestGap = gap; best = i }
+  }
+  return [words.slice(0, best).join(" "), words.slice(best).join(" ")]
+}
+
 function shortTitle(slide) {
-  return String(slide.headline || slide.tag || "Our flowers").split("\n")[0]
+  return slide.headline ? headlineLines(slide.headline)[0] : String(slide.tag || "Our flowers")
+}
+
+// Keeps each headline line on one row: if the longest line is wider than the
+// space, the headline font is scaled down to fit, measured before paint.
+function useHeadlineFit(lines, slideKey) {
+  const ref = useRef(null)
+  const [fit, setFit] = useState(1)
+  const key = `${slideKey}|${lines.join("\n")}`
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return undefined
+    const measure = () => {
+      const spans = [...el.children]
+      if (!spans.length || !el.clientWidth) return
+      const current = parseFloat(el.style.getPropertyValue("--hero-fit")) || 1
+      const widest = Math.max(...spans.map(span => span.offsetWidth)) / current
+      const next = widest > el.clientWidth ? Math.max(0.45, Math.floor((el.clientWidth / widest) * 0.985 * 1000) / 1000) : 1
+      setFit(prev => (Math.abs(prev - next) > 0.004 ? next : prev))
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [key])
+  return [ref, fit]
+}
+
+function usePrefersReducedMotion() {
+  const query = "(prefers-reduced-motion: reduce)"
+  const [reduced, setReduced] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.(query).matches)
+  useEffect(() => {
+    const media = window.matchMedia?.(query)
+    if (!media) return undefined
+    const onChange = () => setReduced(media.matches)
+    media.addEventListener?.("change", onChange)
+    return () => media.removeEventListener?.("change", onChange)
+  }, [])
+  return reduced
+}
+
+const TYPE_START_MS = 450
+const HOLD_FULL_MS = 2800
+const HOLD_EMPTY_MS = 600
+const LINE_BREAK_PAUSE_MS = 220
+const typeDelay = () => 70 + Math.random() * 20
+const deleteDelay = () => 40 + Math.random() * 10
+
+// Types the headline out, holds it, deletes it, and loops. Returns how many
+// characters are showing across all lines. Resets before paint when the
+// slide changes, so a new slide never flashes the old count.
+function useTypewriter(lines, slideKey, enabled) {
+  const total = lines.reduce((sum, line) => sum + line.length, 0)
+  const firstLine = lines[0]?.length || 0
+  const [count, setCount] = useState(enabled ? 0 : total)
+  const key = `${slideKey}|${lines.join("\n")}`
+  useLayoutEffect(() => {
+    if (!enabled) {
+      setCount(total)
+      return undefined
+    }
+    let shown = 0
+    let timer
+    setCount(0)
+    const later = (fn, ms) => { timer = window.setTimeout(fn, ms) }
+    const type = () => {
+      shown += 1
+      setCount(shown)
+      if (shown >= total) later(erase, HOLD_FULL_MS)
+      else later(type, typeDelay() + (shown === firstLine ? LINE_BREAK_PAUSE_MS : 0))
+    }
+    const erase = () => {
+      shown -= 1
+      setCount(shown)
+      if (shown <= 0) later(type, HOLD_EMPTY_MS)
+      else later(erase, deleteDelay())
+    }
+    later(type, TYPE_START_MS)
+    return () => window.clearTimeout(timer)
+  }, [key, enabled, total, firstLine])
+  return enabled ? count : total
 }
 
 const CUSTOMIZATION_PAGES = new Set(["make-it-personal", "mix-and-match", "describe-arrangement"])
@@ -192,6 +295,11 @@ export default function HeroCarousel({ onNavigate, slides: previewSlides = null,
   }, [current, paused])
 
   const hero = heroes[current] || heroes[0] || DEFAULT_HEROES[0]
+  const headline = headlineLines(hero.headline || "Flowers for every story")
+  const [headlineRef, headlineFit] = useHeadlineFit(headline, hero.id)
+  const reducedMotion = usePrefersReducedMotion()
+  const typed = useTypewriter(headline, hero.id, !reducedMotion)
+  const caretLine = typed <= (headline[0]?.length || 0) ? 0 : headline.length - 1
   const primaryNav = hero.ctaNav || "shop"
   const secondaryNav = hero.ctaSecondaryNav || "shop"
   const accent = hero.accent || "#2E8B34"
@@ -257,10 +365,25 @@ export default function HeroCarousel({ onNavigate, slides: previewSlides = null,
                 </span>
               </div>
 
-              <h1 className="hero-story__headline mb-5 max-w-4xl text-white">
-                {String(hero.headline || "Flowers for every story").split("\n").map((line, index) => (
-                  <span key={`${line}-${index}`} className="block">{line}</span>
-                ))}
+              <h1
+                ref={headlineRef}
+                aria-label={headline.join(" ")}
+                className="hero-story__headline mb-5 max-w-4xl text-white"
+                style={{ "--hero-fit": headlineFit }}
+              >
+                {headline.map((line, index) => {
+                  const before = headline.slice(0, index).reduce((sum, prev) => sum + prev.length, 0)
+                  const shown = line.slice(0, Math.max(0, Math.min(line.length, typed - before)))
+                  return (
+                    <span key={`${line}-${index}`} className="hero-story__line" aria-hidden="true">
+                      <span className="hero-story__ghost">{line}</span>
+                      <span className="hero-story__typed">
+                        {shown}
+                        {!reducedMotion && caretLine === index && <span className="hero-story__caret" />}
+                      </span>
+                    </span>
+                  )
+                })}
               </h1>
 
               <div className="hero-story__detail border-l-2 pl-4 sm:pl-5" style={{ borderColor: accent }}>
@@ -386,13 +509,30 @@ export default function HeroCarousel({ onNavigate, slides: previewSlides = null,
         .hero-story__copy.is-entering { animation: heroStoryReveal .85s cubic-bezier(.2,.75,.2,1) both; }
         .hero-story__headline {
           font-family: Georgia, "Times New Roman", serif;
-          font-size: clamp(3.25rem, 6.7vw, 7.4rem);
+          font-size: calc(clamp(3.25rem, 6.7vw, 7.4rem) * var(--hero-fit, 1));
           font-weight: 500;
           letter-spacing: -.055em;
           line-height: .87;
           text-wrap: balance;
         }
-        .hero-story__headline span:last-child { color: #f4ead9; font-style: italic; padding-left: clamp(0rem, 5vw, 4.5rem); }
+        .hero-story__line { display: grid; width: fit-content; white-space: nowrap; }
+        .hero-story__line > span { grid-area: 1 / 1; }
+        .hero-story__ghost { visibility: hidden; }
+        .hero-story__typed { justify-self: start; }
+        .hero-story__line:last-child { color: #f4ead9; font-style: italic; padding-left: clamp(0rem, 5vw, 4.5rem); }
+        .hero-story__caret {
+          display: inline-block;
+          width: .055em;
+          height: .74em;
+          margin-left: .06em;
+          margin-right: -.115em;
+          vertical-align: -.03em;
+          border-radius: 99px;
+          background: linear-gradient(180deg, #ffd3e3 0%, #f472a8 55%, #e23b7e 100%);
+          box-shadow: 0 0 .22em rgba(244,114,168,.75);
+          animation: heroCaret 1.05s steps(1) infinite;
+        }
+        @keyframes heroCaret { 50% { opacity: 0; } }
         .hero-story__detail { max-width: 43rem; }
         .hero-story__chapter { position: relative; }
         .hero-story__chapter::after {
@@ -431,7 +571,7 @@ export default function HeroCarousel({ onNavigate, slides: previewSlides = null,
               linear-gradient(90deg, rgba(4,16,10,.82) 0%, rgba(4,16,10,.47) 68%, rgba(4,16,10,.2) 100%),
               linear-gradient(0deg, rgba(4,13,8,.88) 0%, transparent 62%, rgba(4,13,8,.12) 100%);
           }
-          .hero-story__headline { font-size: clamp(3.5rem, 10vw, 6.5rem); }
+          .hero-story__headline { font-size: calc(clamp(3.5rem, 10vw, 6.5rem) * var(--hero-fit, 1)); }
         }
         @media (max-width: 639px) {
           .hero-story__image { background-position: 60% center; }
@@ -440,8 +580,8 @@ export default function HeroCarousel({ onNavigate, slides: previewSlides = null,
               linear-gradient(90deg, rgba(4,16,10,.75), rgba(4,16,10,.25)),
               linear-gradient(0deg, rgba(4,13,8,.94) 2%, rgba(4,13,8,.5) 60%, rgba(4,13,8,.15) 100%);
           }
-          .hero-story__headline { font-size: clamp(3rem, 15vw, 4.75rem); line-height: .91; }
-          .hero-story__headline span:last-child { padding-left: 0; }
+          .hero-story__headline { font-size: calc(clamp(3rem, 15vw, 4.75rem) * var(--hero-fit, 1)); line-height: .91; }
+          .hero-story__line:last-child { padding-left: 0; }
           .hero-story__description {
             display: -webkit-box;
             overflow: hidden;
@@ -452,6 +592,7 @@ export default function HeroCarousel({ onNavigate, slides: previewSlides = null,
         @media (prefers-reduced-motion: reduce) {
           .hero-story__image, .hero-story__copy, .hero-story__chapter::after { animation: none; transition: none; }
           .hero-story__skeleton { animation: none; transition: none; }
+          .hero-story__caret { animation: none; }
         }
       `}</style>
     </section>

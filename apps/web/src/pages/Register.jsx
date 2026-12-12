@@ -7,6 +7,7 @@ import TermsModal from "../components/TermsModal"
 import PrivacyModal from "../components/PrivacyModal"
 import estingsLogo from "../assets/Estings.svg"
 import bgImg from "../assets/BG_LoginRegister.webp"
+import FlowerLoader from "../components/FlowerLoader.jsx"
 
 // ── Supported Currencies ────────────────────────────────────────────────────
 const SUPPORTED_REGIONS = [
@@ -129,42 +130,6 @@ function MobileFlowerBanner() {
         </div>
       </div>
     </div>
-  )
-}
-
-// ── Flower petal loader ─────────────────────────────────────────────────────
-function FlowerLoader({ message = "Please wait..." }) {
-  const petals = [
-    { angle: 0,   color: "#f48fb1" },
-    { angle: 60,  color: "#ec407a" },
-    { angle: 120, color: "#e91e63" },
-    { angle: 180, color: "#f06292" },
-    { angle: 240, color: "#c2185b" },
-    { angle: 300, color: "#f48fb1" },
-  ]
-  return (
-    <>
-      <style>{`
-        @keyframes petalBloom {
-          0%, 100% { opacity: 0.2; }
-          50%       { opacity: 1;   }
-        }
-      `}</style>
-      <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-white/80 backdrop-blur-sm">
-        <svg width="120" height="120" viewBox="0 0 100 100">
-          {petals.map(({ angle, color }, i) => (
-            <g key={i} transform={`rotate(${angle} 50 50)`}>
-              <ellipse cx="50" cy="27" rx="9.5" ry="21" fill={color}
-                style={{ animation: `petalBloom 1.4s ease-in-out ${(i * 0.2).toFixed(2)}s infinite`, animationFillMode: "both" }} />
-            </g>
-          ))}
-          <circle cx="50" cy="50" r="12" fill="#2E8B34" />
-          <circle cx="50" cy="50" r="7"  fill="#f9c6d0" />
-          <circle cx="50" cy="50" r="3.5" fill="#fff" opacity="0.7" />
-        </svg>
-        <p className="mt-4 text-sm font-medium text-gray-500 tracking-wide">{message}</p>
-      </div>
-    </>
   )
 }
 
@@ -444,7 +409,7 @@ export default function Register({ onNavigate }) {
 
   return (
     <div className="min-h-screen flex">
-      {loading && <FlowerLoader message={loadingMsg} />}
+      {loading && <FlowerLoader overlay message={loadingMsg} />}
 
       <TermsModal
         open={showTerms}

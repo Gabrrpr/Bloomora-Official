@@ -1,6 +1,6 @@
 // The shop's Viber line, used wherever we point customers to a person.
-export const VIBER_DISPLAY = "0918 902 2409"
-export const VIBER_INTL = "+639189022409"
+export const VIBER_DISPLAY = "0918 902 2401"
+export const VIBER_INTL = "+639189022401"
 export const VIBER_URL = `viber://chat?number=${encodeURIComponent(VIBER_INTL)}`
 
 // Opens the site chat widget, optionally with a message already typed in.

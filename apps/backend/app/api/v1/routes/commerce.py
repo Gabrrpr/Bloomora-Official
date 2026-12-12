@@ -1,4 +1,6 @@
 import json
+import re
+import unicodedata
 import uuid
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -22,7 +24,15 @@ DELIVERY_DEFAULTS = {
     "minimum_order": 0.0,
     "same_day_cutoff": "14:00",
     "timezone": "Asia/Manila",
+    # Delivery fee per city or area, set by the shop. Addresses that match none
+    # of these pay the default delivery_fee above.
+    "area_fees": [],
 }
+
+
+class AreaFeePayload(BaseModel):
+    area: str = Field(min_length=1, max_length=80)
+    fee: float = Field(ge=0)
 
 
 class DeliverySettingsPayload(BaseModel):
@@ -30,6 +40,7 @@ class DeliverySettingsPayload(BaseModel):
     minimum_order: float = Field(ge=0)
     same_day_cutoff: str = Field(pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
     timezone: str = "Asia/Manila"
+    area_fees: list[AreaFeePayload] = Field(default_factory=list, max_length=300)
 
 
 class ShippingMethodPayload(BaseModel):
@@ -64,6 +75,66 @@ class AdvertisementPayload(BaseModel):
     image_url: str = Field(min_length=1)
     is_active: bool = False
     sort_order: int = 0
+
+
+def normalize_area_name(value) -> str:
+    """Lowercase, accent-free, punctuation-free form used to match areas."""
+    text = unicodedata.normalize("NFKD", str(value or "")).encode("ascii", "ignore").decode().lower()
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", text).split())
+
+
+def delivery_fee_for_address(
+    delivery_settings: dict,
+    *,
+    barangay: str | None = None,
+    city: str | None = None,
+    province: str | None = None,
+    address: str | None = None,
+) -> tuple[Decimal, str | None]:
+    """Delivery fee for an address and the area it matched (None = default fee).
+
+    Checks the most specific part first (barangay, then city, then province)
+    and prefers the longest matching area name, so "Quezon City" wins over
+    "Quezon" and "Sampaloc" over "Manila". A province must match exactly, so a
+    Makati address in "Metro Manila" is not charged the fee set for "Manila".
+    The whole address line is only searched when no parts were sent.
+    """
+    areas = []
+    for entry in delivery_settings.get("area_fees") or []:
+        if not isinstance(entry, dict):
+            continue
+        needle = normalize_area_name(entry.get("area"))
+        if not needle:
+            continue
+        try:
+            fee = Decimal(str(entry.get("fee") or 0))
+        except Exception:
+            continue
+        areas.append((needle, fee, str(entry.get("area")).strip()))
+    areas.sort(key=lambda item: len(item[0]), reverse=True)
+
+    def match(text: str | None, exact: bool = False):
+        haystack = normalize_area_name(text)
+        if not haystack:
+            return None
+        for needle, fee, label in areas:
+            if exact:
+                if haystack == needle:
+                    return max(Decimal("0.00"), fee), label
+                continue
+            # "Metro Manila" names the region, not the city of Manila.
+            searchable = haystack if "metro" in needle else haystack.replace("metro manila", "metro region")
+            if f" {needle} " in f" {searchable} ":
+                return max(Decimal("0.00"), fee), label
+        return None
+
+    has_parts = any(normalize_area_name(part) for part in (barangay, city, province))
+    checks = [(barangay, False), (city, False), (province, True)] if has_parts else [(address, False)]
+    for text, exact in checks:
+        found = match(text, exact)
+        if found:
+            return found
+    return Decimal(str(delivery_settings.get("delivery_fee") or 0)), None
 
 
 def get_delivery_settings(db: Session) -> dict:

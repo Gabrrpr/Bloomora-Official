@@ -6,6 +6,7 @@ import Footer from "../../components/Footer.jsx"
 import FallbackImage from "../../components/FallbackImage.jsx"
 import GridCard from "../../components/GridCard.jsx";
 import { api } from "../../services/api.js"
+import { FlowerMark } from "../../components/FlowerLoader.jsx"
 
 const G  = "#2E8B34"
 const DG = "#0C573E"
@@ -603,30 +604,23 @@ const VIEW_ALL = [
 ]
 
 function ShopLoader() {
-  const petals = [
-    { angle: 0,   color: "#f48fb1" },
-    { angle: 60,  color: "#ec407a" },
-    { angle: 120, color: "#e91e63" },
-    { angle: 180, color: "#f06292" },
-    { angle: 240, color: "#c2185b" },
-    { angle: 300, color: "#f48fb1" },
-  ]
   return (
     <div className="w-full py-24 flex flex-col items-center justify-center gap-4">
-      <svg width="100" height="100" viewBox="0 0 100 100">
-        {petals.map(({ angle, color }, i) => (
-          <g key={i} transform={`rotate(${angle} 50 50)`}>
-            <ellipse cx="50" cy="27" rx="9.5" ry="21" fill={color}
-              style={{ animation: `shopPetalBloom 1.4s ease-in-out ${(i * 0.2).toFixed(2)}s infinite`, animationFillMode: "both" }} />
-          </g>
-        ))}
-        <circle cx="50" cy="50" r="12" fill="#2E8B34" />
-        <circle cx="50" cy="50" r="7" fill="#f9c6d0" />
-        <circle cx="50" cy="50" r="3.5" fill="#fff" opacity="0.7" />
-      </svg>
+      <FlowerMark size={100} />
       <p className="text-sm font-medium tracking-wide" style={{ color: "#6b7280" }}>Loading products...</p>
     </div>
   )
+}
+
+// The shop opens on bouquets unless a link asked for a specific category.
+const DEFAULT_SHOP_CATEGORY = "Bouquet"
+
+function startingCategory(initialCategory) {
+  if (localStorage.getItem("bloomora_active_campaign")) return "All"
+  if (initialCategory && initialCategory !== "All") return initialCategory
+  const stored = localStorage.getItem("bloomora_active_category")
+  if (stored) return stored.charAt(0).toUpperCase() + stored.slice(1)
+  return DEFAULT_SHOP_CATEGORY
 }
 
 export default function Shop({ onNavigate, initialCategory }) {
@@ -640,7 +634,7 @@ export default function Shop({ onNavigate, initialCategory }) {
   const [productTotal, setProductTotal]       = useState(0)
   const [viewAs, setViewAs]                   = useState("grid4") // 🚀 Default to denser grid now that we support 5
   const [sortBy, setSortBy]                   = useState("best-selling")
-  const [activeCategory, setActiveCategory]   = useState("All")
+  const [activeCategory, setActiveCategory]   = useState(() => startingCategory(initialCategory))
   const [categoryHierarchy, setCategoryHierarchy] = useState([])
   const [activeTypes, setActiveTypes]         = useState([]) 
   const [selectedLocations, setSelectedLocations] = useState(() => {
@@ -722,7 +716,7 @@ export default function Shop({ onNavigate, initialCategory }) {
         setActiveCategory(formattedCat);
         localStorage.removeItem("bloomora_active_category"); 
       } else {
-        setActiveCategory("All");
+        setActiveCategory(DEFAULT_SHOP_CATEGORY);
       }
     }
 
@@ -1026,7 +1020,7 @@ export default function Shop({ onNavigate, initialCategory }) {
 
   return (
     <div className="min-h-screen bg-white shop-root">
-      <style>{`@keyframes shopRise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}@keyframes shopPetalBloom{0%,100%{opacity:0.2}50%{opacity:1}}@keyframes shopToast{from{opacity:0;transform:translate(-50%,14px)}to{opacity:1;transform:translate(-50%,0)}}
+      <style>{`@keyframes shopRise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}@keyframes shopToast{from{opacity:0;transform:translate(-50%,14px)}to{opacity:1;transform:translate(-50%,0)}}
         /* Dark-mode overrides scoped to the Shop page */
         [data-theme="dark"] .shop-root{background-color:#0f172a;color:#e5e7eb}
         [data-theme="dark"] .shop-root .bg-white{background-color:#1a2332 !important}

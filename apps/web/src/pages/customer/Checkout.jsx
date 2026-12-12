@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react"
+import { deliveryFeeForAddress } from "../../utils/deliveryFee"
 import { api } from "../../services/api.js"
 import { getCart, clearCart } from "../../utils/cart.js"
 import { useAuth } from "../../context/AuthContext"
@@ -440,6 +441,11 @@ export default function Checkout({ onNavigate }) {
       ? (selectedAddress ? [selectedAddress.street, selectedAddress.barangay, selectedAddress.city, selectedAddress.province, selectedAddressText].filter(Boolean).join(", ") : selectedAddressText)
       : [manualForm.street, manualForm.barangay, manualForm.city, manualForm.province, manualAddressText].filter(Boolean).join(", ")
   )
+  // The shop sets a delivery fee per city or area; other addresses pay the default.
+  const deliveryAddressParts = recipientType === "myself"
+    ? (selectedAddress ? { barangay: selectedAddress.barangay, city: selectedAddress.city, province: selectedAddress.province } : {})
+    : { barangay: manualForm.barangay, city: manualForm.city, province: manualForm.province }
+  const areaDelivery = deliveryFeeForAddress(deliverySettings, { ...deliveryAddressParts, address: deliveryAddressText })
   const methodSupportsBranch = (method, branch) => {
     const area = String(method?.service_area || "nationwide").toLowerCase()
     if (area === "nationwide") return true
@@ -459,9 +465,9 @@ export default function Checkout({ onNavigate }) {
     delivery_type: "In-house standard delivery",
     description: "Delivered by our own team in Metro Manila and Pampanga.",
     service_area: "nationwide",
-    base_rate: Number(deliverySettings.delivery_fee || 0),
+    base_rate: areaDelivery.fee,
     supports_live_booking: false,
-  }), [deliverySettings.delivery_fee])
+  }), [areaDelivery.fee])
   // Only Esting's own delivery is offered now; outside couriers (Lalamove,
   // Grab Express, LBC, Move It) stay configurable in the admin but are hidden here.
   const deliveryMethods = useMemo(
@@ -837,6 +843,9 @@ export default function Checkout({ onNavigate }) {
           })),
         })),
         delivery_address: deliveryDetails.address,
+        delivery_barangay: fulfillmentMethod === "delivery" ? (deliveryAddressParts.barangay || null) : null,
+        delivery_city: fulfillmentMethod === "delivery" ? (deliveryAddressParts.city || null) : null,
+        delivery_province: fulfillmentMethod === "delivery" ? (deliveryAddressParts.province || null) : null,
         delivery_notes: buildDeliveryNotes(),
         scheduled_at: deliveryDate.toISOString(),
         payment_method: paymentMethod,
@@ -1522,7 +1531,7 @@ export default function Checkout({ onNavigate }) {
                     </div>
                   </div>
                 )}
-                <div className="flex justify-between text-gray-500"><span>Shipping Fee</span><span className="font-medium text-gray-700">₱{shipping}.00</span></div>
+                <div className="flex justify-between gap-3 text-gray-500"><span>{fulfillmentMethod === "delivery" && areaDelivery.area ? `Delivery fee (${areaDelivery.area})` : fulfillmentMethod === "delivery" ? "Delivery fee" : "Shipping Fee"}</span><span className="font-medium text-gray-700 whitespace-nowrap">₱{Number(shipping).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
                 {bundleDiscount > 0 && (
                   <div className="flex justify-between text-[#2E8B34]">
                     <span>Bundle discount ({Number(bundleQuote?.bundle_campaign?.discount_percent || 0)}% off)</span>

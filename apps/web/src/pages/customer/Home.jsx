@@ -18,6 +18,27 @@ import FeaturesBar from "../../components/FeaturesBar.jsx"
 import BackToTop from "../../components/BackToTop.jsx"
 import ProductPreviewModal from "../../components/ProductPreviewModal.jsx" 
 import GridCard from "../../components/GridCard.jsx"
+import { ensureSkeletonStyles } from "../../components/SkeletonImage.jsx"
+
+// How many flash sale products each branch had last visit, so the Flash Sale
+// band can hold its place while loading without flashing up when there is none.
+const FLASH_HINT_KEY = "bloomora_flash_sale_hint"
+function readFlashHint(branch) {
+  try {
+    const value = JSON.parse(localStorage.getItem(FLASH_HINT_KEY) || "{}")[branch]
+    return typeof value === "number" ? value : null
+  } catch {
+    return null
+  }
+}
+function writeFlashHint(branch, count) {
+  try {
+    const all = JSON.parse(localStorage.getItem(FLASH_HINT_KEY) || "{}")
+    localStorage.setItem(FLASH_HINT_KEY, JSON.stringify({ ...all, [branch]: count }))
+  } catch {
+    // Storage full or blocked: the band just shows its placeholder next time.
+  }
+}
 
 function FlashCountdown({ endTime }) {
   const [now, setNow] = useState(() => new Date())
@@ -61,12 +82,24 @@ export default function Home({ onNavigate, isCustomizationEnabled }) {
 
   const [previewProduct, setPreviewProduct] = useState(null)
   const [flashSales, setFlashSales] = useState([])
+  const [flashLoading, setFlashLoading] = useState(true)
   const [wishlist, setWishlist] = useState([])
 
+  useEffect(ensureSkeletonStyles, [])
+
   useEffect(() => {
+    let active = true
+    setFlashLoading(true)
     api.get(`/products/flash-sales?branch=${encodeURIComponent(branch)}`)
-      .then(data => setFlashSales(data))
+      .then(data => {
+        if (!active) return
+        const list = Array.isArray(data) ? data : []
+        setFlashSales(list)
+        writeFlashHint(branch, list.filter(product => product.branches?.includes(branch)).length)
+      })
       .catch(err => console.error("Error loading flash sales", err))
+      .finally(() => { if (active) setFlashLoading(false) })
+    return () => { active = false }
   }, [branch])
 
   useEffect(() => {
@@ -79,9 +112,14 @@ export default function Home({ onNavigate, isCustomizationEnabled }) {
       .catch(err => console.error("Failed to load wishlist", err))
   }, [])
 
-  const branchFlashSales = flashSales.filter(product =>
+  const branchFlashSales = flashLoading ? [] : flashSales.filter(product =>
     product.branches?.includes(branch)
   )
+  // While loading, keep the band in place (with placeholders) unless we know
+  // this branch had no sale last time.
+  const flashHint = readFlashHint(branch)
+  const showFlashPlaceholder = flashLoading && flashHint !== 0
+  const flashPlaceholderCount = Math.min(5, Math.max(2, flashHint || 5))
 
   const flashEndsAt = branchFlashSales
     .map(p => p.limited_end_at)
@@ -136,7 +174,7 @@ export default function Home({ onNavigate, isCustomizationEnabled }) {
 
       <FeaturesBar />
 
-      {branchFlashSales.length > 0 && (
+      {(branchFlashSales.length > 0 || showFlashPlaceholder) && (
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-2">
           <div className="rounded-xl overflow-hidden"
             style={{ border: `1px solid ${isDark ? "#4a2a17" : "#FAD3B4"}`, backgroundColor: isDark ? "#1a130e" : "#FFF6EF" }}>
@@ -152,13 +190,30 @@ export default function Home({ onNavigate, isCustomizationEnabled }) {
                     Flash Sale
                   </h2>
                   <p className="text-[13px] mt-1.5 text-white/90">
-                    {flashMaxOff > 0 ? `Up to ${flashMaxOff}% off` : "Limited-time prices"} at our {branch} branch, while stocks last.
+                    {showFlashPlaceholder
+                      ? `Loading today's deals at our ${branch} branch...`
+                      : `${flashMaxOff > 0 ? `Up to ${flashMaxOff}% off` : "Limited-time prices"} at our ${branch} branch, while stocks last.`}
                   </p>
                 </div>
               </div>
               {flashEndsAt && <FlashCountdown endTime={flashEndsAt} />}
             </div>
             {/* Deals */}
+            {showFlashPlaceholder ? (
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4 p-3 sm:p-5" aria-busy="true" aria-label="Loading flash sale">
+                {Array.from({ length: flashPlaceholderCount }, (_, n) => (
+                  <div key={n} className={`rounded-lg overflow-hidden ${n > 1 ? "hidden md:block" : ""}`}
+                    style={{ backgroundColor: isDark ? "#1a2332" : "#ffffff", border: `1px solid ${isDark ? "#2d3748" : "#FBE3D0"}` }}>
+                    <div className="sk-loading sk-tone-auto" style={{ aspectRatio: "1 / 1" }} />
+                    <div className="p-3">
+                      <div className="sk-loading sk-tone-auto h-3.5 w-3/4 rounded" />
+                      <div className="sk-loading sk-tone-auto h-3.5 w-1/3 rounded mt-2.5" />
+                      <div className="sk-loading sk-tone-auto h-1.5 w-full rounded-full mt-4" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4 p-3 sm:p-5">
               {branchFlashSales.map(product => (
                 <div key={product.id} className="min-w-0">
@@ -168,10 +223,12 @@ export default function Home({ onNavigate, isCustomizationEnabled }) {
                     toggleWishlist={toggleWishlist}
                     onPreview={setPreviewProduct}
                     tone="sale"
+                    sheen
                   />
                 </div>
               ))}
             </div>
+            )}
           </div>
         </section>
       )}

@@ -122,7 +122,7 @@ def _subtract_reserved_stock(stock_value: int, reserved_value: int) -> int:
 def _is_customization_material_product(product: Product) -> bool:
     return is_customization_material_product(product)
 
-def _recipe_requirements(db: Session, product: Product) -> list[tuple[str, Decimal]]:
+def _composition_requirements(product: Product) -> dict[str, Decimal]:
     requirements: dict[str, Decimal] = {}
     composition = getattr(product, "composition", None) or []
     if isinstance(composition, list):
@@ -137,6 +137,10 @@ def _recipe_requirements(db: Session, product: Product) -> list[tuple[str, Decim
                 continue
             key = str(component_id)
             requirements[key] = requirements.get(key, Decimal("0")) + quantity
+    return requirements
+
+def _recipe_requirements(db: Session, product: Product) -> list[tuple[str, Decimal]]:
+    requirements = _composition_requirements(product)
 
     if not requirements:
         rows = db.query(ProductRecipe).filter(ProductRecipe.parent_product_id == product.id).all()
@@ -176,7 +180,65 @@ def _calculate_buildable_recipe_stock(
         "stock_pampanga": pampanga_buildable,
     }
 
-def _recipe_buildable_stock(db: Session, product: Product) -> Optional[dict[str, int]]:
+def _prefetch_recipe_stocks(db: Session, products: list[Product]) -> dict[str, Optional[dict[str, int]]]:
+    """Recipe stock for a whole list of products in two queries.
+
+    Looking it up one product at a time costs a database round trip each
+    (about 0.1 s against the hosted database), which made the full product
+    list take over 10 seconds. Same results as _recipe_buildable_stock.
+    """
+    if not products:
+        return {}
+
+    requirements_by_pid: dict[str, list[tuple[str, Decimal]]] = {}
+    without_composition = []
+    for product in products:
+        requirements = _composition_requirements(product)
+        if requirements:
+            requirements_by_pid[str(product.id)] = list(requirements.items())
+        else:
+            without_composition.append(product.id)
+
+    if without_composition:
+        grouped: dict[str, dict[str, Decimal]] = {}
+        rows = db.query(ProductRecipe).filter(ProductRecipe.parent_product_id.in_(without_composition)).all()
+        for row in rows:
+            quantity = Decimal(str(row.quantity_required or 0))
+            if quantity <= 0:
+                continue
+            bucket = grouped.setdefault(str(row.parent_product_id), {})
+            key = str(row.component_product_id)
+            bucket[key] = bucket.get(key, Decimal("0")) + quantity
+        for pid, requirements in grouped.items():
+            requirements_by_pid[pid] = list(requirements.items())
+
+    component_ids = set()
+    for requirements in requirements_by_pid.values():
+        for component_id, _quantity in requirements:
+            try:
+                component_ids.add(uuid.UUID(str(component_id)))
+            except (TypeError, ValueError):
+                continue
+    inventories = (
+        db.query(Inventory).filter(Inventory.product_id.in_(list(component_ids))).all()
+        if component_ids
+        else []
+    )
+    inventory_by_product_id = {str(inventory.product_id): inventory for inventory in inventories}
+    return {
+        str(product.id): _calculate_buildable_recipe_stock(
+            requirements_by_pid.get(str(product.id), []), inventory_by_product_id
+        )
+        for product in products
+    }
+
+def _recipe_buildable_stock(
+    db: Session,
+    product: Product,
+    prefetched: Optional[dict[str, Optional[dict[str, int]]]] = None,
+) -> Optional[dict[str, int]]:
+    if prefetched is not None and str(product.id) in prefetched:
+        return prefetched[str(product.id)]
     requirements = _recipe_requirements(db, product)
     if not requirements:
         return None
@@ -244,9 +306,14 @@ def _notify_restock(db: Session, watched):
             ))
 
 
-def serialize_product(p: Product, db: Optional[Session] = None, branch: Optional[str] = None) -> dict:
+def serialize_product(
+    p: Product,
+    db: Optional[Session] = None,
+    branch: Optional[str] = None,
+    recipe_stocks: Optional[dict[str, Optional[dict[str, int]]]] = None,
+) -> dict:
     inv = p.inventory
-    recipe_stock = _recipe_buildable_stock(db, p) if db else None
+    recipe_stock = _recipe_buildable_stock(db, p, recipe_stocks) if db else None
     total_stock = recipe_stock["stock"] if recipe_stock else (inv.current_stock if inv else 0)
     manila_stock = recipe_stock["stock_manila"] if recipe_stock else (getattr(inv, "stock_manila", 0) if inv else 0)
     pampanga_stock = recipe_stock["stock_pampanga"] if recipe_stock else (getattr(inv, "stock_pampanga", 0) if inv else 0)
@@ -377,7 +444,8 @@ def get_flash_sales(
         ]
 
         review_summaries = get_review_summaries(db, [p.id for p in products])
-        return [with_review_summary(serialize_product(p, db, branch), review_summaries.get(p.id)) for p in products]
+        recipe_stocks = _prefetch_recipe_stocks(db, products)
+        return [with_review_summary(serialize_product(p, db, branch, recipe_stocks), review_summaries.get(p.id)) for p in products]
     except Exception as e:
         print("CRITICAL ERROR IN FLASH SALES ROUTE:", str(e))
         raise HTTPException(status_code=500, detail=str(e))
@@ -419,7 +487,8 @@ def search_products(
         .all()
     )
     review_summaries = get_review_summaries(db, [p.id for p in results])
-    return [with_review_summary(serialize_product(p, db, branch), review_summaries.get(p.id)) for p in results]
+    recipe_stocks = _prefetch_recipe_stocks(db, results)
+    return [with_review_summary(serialize_product(p, db, branch, recipe_stocks), review_summaries.get(p.id)) for p in results]
 
 
 @router.get("/add-ons", response_model=List[dict])
@@ -454,7 +523,8 @@ def get_add_on_products(
                 for value in (getattr(product, "branches", None) or [])
             }
         ]
-    return [serialize_product(product, db, branch) for product in products]
+    recipe_stocks = _prefetch_recipe_stocks(db, products)
+    return [serialize_product(product, db, branch, recipe_stocks) for product in products]
 
 @router.get("/customization/all", response_model=List[dict])
 def get_customization_products(db: Session = Depends(get_db)):
@@ -766,10 +836,11 @@ def get_products(
         query = query.order_by(Product.created_at.desc())
         products = query.offset(offset).limit(limit).all() if limit else query.all()
     review_summaries = get_review_summaries(db, [p.id for p in products])
+    recipe_stocks = _prefetch_recipe_stocks(db, products)
 
     rows = []
     for p in products:
-        recipe_stock = _recipe_buildable_stock(db, p)
+        recipe_stock = recipe_stocks.get(str(p.id))
         total_stock = recipe_stock["stock"] if recipe_stock else (p.inventory.current_stock if p.inventory else 0)
         manila_stock = recipe_stock["stock_manila"] if recipe_stock else (getattr(p.inventory, "stock_manila", 0) if p.inventory else 0)
         pampanga_stock = recipe_stock["stock_pampanga"] if recipe_stock else (getattr(p.inventory, "stock_pampanga", 0) if p.inventory else 0)
@@ -844,6 +915,7 @@ def get_admin_products(
 
         products = db.query(Product).order_by(Product.created_at.desc()).all()
         reservations_by_product = _active_reservations_by_product(db, [p.id for p in products])
+        recipe_stocks = _prefetch_recipe_stocks(db, products)
 
         result: List[dict] = []
         for p in products:
@@ -862,7 +934,7 @@ def get_admin_products(
                 "stock_manila": available_stock_manila,
                 "stock_pampanga": available_stock_pampanga,
             }
-            recipe_stock = _recipe_buildable_stock(db, p)
+            recipe_stock = recipe_stocks.get(pid)
             if recipe_stock:
                 available_stock = recipe_stock["stock"]
                 available_stock_manila = recipe_stock["stock_manila"]
@@ -942,7 +1014,8 @@ def get_low_stock(
         .limit(limit)
         .all()
     )
-    return [serialize_product(p, db) for p in products]
+    recipe_stocks = _prefetch_recipe_stocks(db, products)
+    return [serialize_product(p, db, recipe_stocks=recipe_stocks) for p in products]
 
 @router.post("/admin/upload-image", response_model=dict)
 async def upload_product_image(

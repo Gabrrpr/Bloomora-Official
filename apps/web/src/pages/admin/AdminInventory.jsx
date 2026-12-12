@@ -4,63 +4,14 @@ import { useTheme } from "../../context/ThemeContext"
 import { api } from "../../services/api.js"
 import { DG, G, ADMIN_PAGE_SIZE, ActionBtns, ExportCsvButton, PrintButton } from "./_adminShared"
 import estingsWordmark from "../../assets/Estings.svg"
+import FlowerLoader from "../../components/FlowerLoader.jsx"
 
 // Example item names cycled through the search box as an animated, typewriter-style hint.
 const SEARCH_SAMPLES = ["Red Roses", "Baby's Breath", "Floral Foam", "Satin Ribbon"]
 
-const isInventoryMaterialItem = (item) => {
-  if (!item || item.status === "inactive") return false
-
-  const composition = Array.isArray(item.composition) ? item.composition : []
-  if (composition.length > 0) return false
-
-  const searchable = [
-    item.category,
-    item.product_type,
-    item.product_group,
-    item.group,
-    item.name,
-  ].filter(Boolean).join(" ").toLowerCase()
-
-  return !/(arrangement|bouquet|funerary|funeral|inaugural)/i.test(searchable)
-}
-
-// ── Flower petal loader ──
-function FlowerLoader({ message = "Loading...", isDark = false }) {
-  const petals = [
-    { angle: 0,   color: "#f48fb1" },
-    { angle: 60,  color: "#ec407a" },
-    { angle: 120, color: "#e91e63" },
-    { angle: 180, color: "#f06292" },
-    { angle: 240, color: "#c2185b" },
-    { angle: 300, color: "#f48fb1" },
-  ]
-  return (
-    <>
-      <style>{`
-        @keyframes adminPetalBloom {
-          0%, 100% { opacity: 0.2; }
-          50%        { opacity: 1;   }
-        }
-      `}</style>
-      <div className="flex flex-col items-center justify-center rounded-xl"
-        style={{ minHeight: "60vh", backgroundColor: isDark ? "#0f172a" : "transparent" }}>
-        <svg width="120" height="120" viewBox="0 0 100 100">
-          {petals.map(({ angle, color }, i) => (
-            <g key={i} transform={`rotate(${angle} 50 50)`}>
-              <ellipse cx="50" cy="27" rx="9.5" ry="21" fill={color}
-                style={{ animation: `adminPetalBloom 1.4s ease-in-out ${(i * 0.2).toFixed(2)}s infinite`, animationFillMode: "both" }} />
-            </g>
-          ))}
-          <circle cx="50" cy="50" r="12" fill="#2E8B34" />
-          <circle cx="50" cy="50" r="7"  fill="#f9c6d0" />
-          <circle cx="50" cy="50" r="3.5" fill="#fff" opacity="0.7" />
-        </svg>
-        <p className="mt-4 text-sm font-medium tracking-wide" style={{ color: isDark ? "#94a3b8" : "#6b7280" }}>{message}</p>
-      </div>
-    </>
-  )
-}
+// Every active product is stocked here: bouquets and arrangements as well as
+// flowers and materials (products no longer use recipes).
+const isInventoryItem = (item) => Boolean(item) && item.status !== "inactive"
 
 function InvStatusBadge({ status, isDark }) {
   const styles = {
@@ -949,7 +900,7 @@ export default function AdminInventory() {
     setLoading(true)
     try { 
       const data = await api.get("/products/admin/all"); 
-      const activeItems = (data || []).filter(isInventoryMaterialItem);
+      const activeItems = (data || []).filter(isInventoryItem);
       setInventory(activeItems); 
     }
     catch (err) { console.error("Failed to load inventory:", err) }

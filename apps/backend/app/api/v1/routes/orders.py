@@ -20,7 +20,7 @@ from app.utils.lalamove import book_lalamove_delivery
 # We use your dedicated PayMongo service instead of raw requests!
 from app.services.paymongo_service import PayMongoError, create_checkout_session, to_paymongo_amount
 from app.services.product_pricing import product_price_for_branch
-from app.api.v1.routes.commerce import get_delivery_settings, validate_voucher
+from app.api.v1.routes.commerce import delivery_fee_for_address, get_delivery_settings, validate_voucher
 
 router = APIRouter(prefix="/orders", tags=["Orders"])
 
@@ -1521,11 +1521,17 @@ async def create_order(
                 total_amount += add_on_price * add_on_quantity
 
         if fulfillment_method in {"delivery", "lalamove"}:
-            delivery_fee = Decimal(str(
-                shipping_method.base_rate
-                if shipping_method is not None
-                else delivery_settings["delivery_fee"]
-            ))
+            if shipping_method is not None:
+                delivery_fee = Decimal(str(shipping_method.base_rate))
+            else:
+                # Esting's own delivery: the fee the shop set for this area.
+                delivery_fee, _area = delivery_fee_for_address(
+                    delivery_settings,
+                    barangay=payload.get("delivery_barangay"),
+                    city=payload.get("delivery_city"),
+                    province=payload.get("delivery_province"),
+                    address=delivery_address,
+                )
         else:
             delivery_fee = Decimal("0.00")
         minimum_order = Decimal(str(delivery_settings["minimum_order"]))
@@ -1823,7 +1829,13 @@ async def create_orders(
     # 🚀 NEW: Dynamic Delivery Fee
     delivery_settings = get_delivery_settings(db)
     delivery_fee = (
-        Decimal(str(delivery_settings.get("delivery_fee", 0)))
+        delivery_fee_for_address(
+            delivery_settings,
+            barangay=payload.get("delivery_barangay"),
+            city=payload.get("delivery_city"),
+            province=payload.get("delivery_province"),
+            address=delivery_address,
+        )[0]
         if fulfillment_method == "delivery"
         else Decimal("0.00") # Force 0 for pickup/walk-in
     )

@@ -426,6 +426,122 @@ function Modal({
   );
 }
 
+let areaRowSeed = 0;
+function toAreaRows(list) {
+  return (Array.isArray(list) ? list : []).map((entry) => ({
+    key: `area-${++areaRowSeed}`,
+    area: entry?.area || "",
+    fee: entry?.fee ?? "",
+  }));
+}
+
+const AREA_SUGGESTIONS = ["Manila", "Quezon City", "Makati", "Pasig", "Caloocan", "San Fernando", "Angeles", "Mabalacat"];
+
+// Editable list of delivery fees per city or area.
+function AreaFeeEditor({ rows, setRows, defaultFee, disabled, error }) {
+  const used = new Set(rows.map((row) => String(row.area || "").trim().toLowerCase()));
+  const addRow = (area = "") => setRows((current) => [...current, { key: `area-${++areaRowSeed}`, area, fee: "" }]);
+  const update = (key, field, value) => setRows((current) => current.map((row) => (row.key === key ? { ...row, [field]: value } : row)));
+  const remove = (key) => setRows((current) => current.filter((row) => row.key !== key));
+  const inputClass = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm outline-none focus:border-green-500 focus:ring-2 focus:ring-green-500/20 dark:border-slate-600 dark:bg-slate-800 dark:text-white";
+  return (
+    <div className="border-t border-slate-200 px-5 pb-5 pt-5 dark:border-slate-700">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h3 className="text-sm font-bold text-slate-900 dark:text-white">Delivery fee by area</h3>
+          <p className="mt-0.5 max-w-2xl text-xs text-slate-500 dark:text-slate-400">
+            Type a city, municipality or barangay and its fee. Checkout matches the customer's address, using the most specific match (a barangay before its city). Addresses with no match pay the default fee of ₱{Math.max(0, Number(defaultFee) || 0).toLocaleString()}.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => addRow()}
+          disabled={disabled}
+          className="rounded-lg border border-green-600 px-3.5 py-2 text-xs font-bold text-green-700 transition-colors hover:bg-green-50 disabled:opacity-60 dark:border-green-500 dark:text-green-400 dark:hover:bg-green-500/10"
+        >
+          + Add area
+        </button>
+      </div>
+
+      {rows.length === 0 ? (
+        <div className="mt-4 rounded-xl border border-dashed border-slate-300 px-4 py-5 text-center dark:border-slate-600">
+          <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">No area fees yet</p>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Every delivery pays the default fee. Add an area to charge it a different amount.</p>
+        </div>
+      ) : (
+        <div className="mt-4 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700">
+          <div className="hidden grid-cols-[minmax(0,1fr)_160px_44px] gap-3 bg-slate-50 px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 sm:grid dark:bg-slate-800/60 dark:text-slate-400">
+            <span>City or area</span>
+            <span>Delivery fee (PHP)</span>
+            <span className="sr-only">Remove</span>
+          </div>
+          <ul className="divide-y divide-slate-200 dark:divide-slate-700">
+            {rows.map((row) => (
+              <li key={row.key} className="grid grid-cols-[minmax(0,1fr)_120px_40px] items-center gap-3 px-4 py-2.5 sm:grid-cols-[minmax(0,1fr)_160px_44px]">
+                <input
+                  type="text"
+                  value={row.area}
+                  onChange={(event) => update(row.key, "area", event.target.value)}
+                  placeholder="e.g. Quezon City"
+                  maxLength={80}
+                  disabled={disabled}
+                  aria-label="City or area"
+                  className={inputClass}
+                />
+                <div className="relative">
+                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-400">₱</span>
+                  <input
+                    type="number"
+                    min="0"
+                    value={row.fee}
+                    onChange={(event) => update(row.key, "fee", event.target.value)}
+                    placeholder="0"
+                    disabled={disabled}
+                    aria-label={`Delivery fee for ${row.area || "this area"}`}
+                    className={`${inputClass} pl-7`}
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => remove(row.key)}
+                  disabled={disabled}
+                  aria-label={`Remove ${row.area || "this area"}`}
+                  className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 disabled:opacity-60 dark:hover:bg-red-500/10"
+                >
+                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <div className="mt-3 flex flex-wrap items-center gap-1.5">
+        <span className="mr-1 text-xs text-slate-500 dark:text-slate-400">Quick add:</span>
+        {AREA_SUGGESTIONS.filter((name) => !used.has(name.toLowerCase())).map((name) => (
+          <button
+            key={name}
+            type="button"
+            onClick={() => addRow(name)}
+            disabled={disabled}
+            className="rounded-full border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-green-500 hover:text-green-700 disabled:opacity-60 dark:border-slate-600 dark:text-slate-300 dark:hover:text-green-400"
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+      <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">Remember to press Save Changes after editing.</p>
+      {error && (
+        <div className="mt-3">
+          <Alert>{error}</Alert>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function AdminDeliveryPage() {
   useTheme();
   const [activeTab, setActiveTab] = useState("dispatches");
@@ -473,6 +589,9 @@ export default function AdminDeliveryPage() {
     minimum_order: "",
     same_day_cutoff: "14:00",
   });
+  // Delivery fee per city or area (rows edited here, saved with the settings).
+  const [areaFees, setAreaFees] = useState([]);
+  const [areaFeeError, setAreaFeeError] = useState("");
   const [configLoading, setConfigLoading] = useState(true);
   const [configSaving, setConfigSaving] = useState(false);
   const [configSaved, setConfigSaved] = useState(false);
@@ -570,6 +689,7 @@ export default function AdminDeliveryPage() {
         minimum_order: delivery.minimum_order ?? 0,
         same_day_cutoff: delivery.same_day_cutoff || "14:00",
       });
+      setAreaFees(toAreaRows(delivery.area_fees));
     } catch (configurationError) {
       setConfigError(
         errorMessage(
@@ -827,6 +947,23 @@ export default function AdminDeliveryPage() {
   };
 
   const saveConfiguration = async () => {
+    setAreaFeeError("");
+    const cleanedAreas = areaFees
+      .map((row) => ({ area: String(row.area || "").trim(), fee: row.fee }))
+      .filter((row) => row.area);
+    const seen = new Set();
+    for (const row of cleanedAreas) {
+      const key = row.area.toLowerCase();
+      if (seen.has(key)) {
+        setAreaFeeError(`"${row.area}" is listed twice. Keep one fee per area.`);
+        return;
+      }
+      seen.add(key);
+      if (row.fee === "" || !Number.isFinite(Number(row.fee)) || Number(row.fee) < 0) {
+        setAreaFeeError(`Enter a delivery fee of 0 or more for ${row.area}.`);
+        return;
+      }
+    }
     setConfigSaving(true);
     setConfigSaved(false);
     setConfigError("");
@@ -836,6 +973,7 @@ export default function AdminDeliveryPage() {
         minimum_order: Math.max(0, Number(deliveryConfig.minimum_order) || 0),
         same_day_cutoff: deliveryConfig.same_day_cutoff || "14:00",
         timezone: "Asia/Manila",
+        area_fees: cleanedAreas.map((row) => ({ area: row.area, fee: Number(row.fee) })),
       });
       const delivery = response?.delivery || deliveryConfig;
       setDeliveryConfig({
@@ -843,8 +981,9 @@ export default function AdminDeliveryPage() {
         minimum_order: delivery.minimum_order ?? 0,
         same_day_cutoff: delivery.same_day_cutoff || "14:00",
       });
+      setAreaFees(toAreaRows(delivery.area_fees ?? cleanedAreas));
       setConfigSaved(true);
-      setSuccess("Delivery fee, minimum order, and cutoff were saved.");
+      setSuccess("Delivery fees, minimum order, and cutoff were saved.");
       window.setTimeout(() => setConfigSaved(false), 2500);
     } catch (configurationError) {
       setConfigError(
@@ -1087,7 +1226,7 @@ export default function AdminDeliveryPage() {
 
       <Panel
         title="Delivery Configuration"
-        description="Manage fees, minimums, cutoff time, and the branch shown below."
+        description="Set delivery fees by area, the minimum order, the same-day cutoff, and the branch shown below."
         action={
           <button
             type="button"
@@ -1105,7 +1244,8 @@ export default function AdminDeliveryPage() {
       >
         <div className="grid gap-5 p-5 sm:grid-cols-2 xl:grid-cols-4">
           <label className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-            Delivery Fee (PHP)
+            Default Delivery Fee (PHP)
+            <span className="mt-0.5 block text-xs font-normal text-slate-500 dark:text-slate-400">For addresses not in the area list below</span>
             <input
               type="number"
               min="0"
@@ -1167,6 +1307,13 @@ export default function AdminDeliveryPage() {
             </select>
           </label>
         </div>
+        <AreaFeeEditor
+          rows={areaFees}
+          setRows={setAreaFees}
+          defaultFee={deliveryConfig.delivery_fee}
+          disabled={configLoading}
+          error={areaFeeError}
+        />
         {configError && (
           <div className="px-5 pb-5">
             <Alert>{configError}</Alert>

@@ -125,6 +125,7 @@ export default function RecommendedProducts({ onPreview, wishlist = [], toggleWi
                         wishlist={wishlist}
                         toggleWishlist={toggleWishlist}
                         onPreview={onPreview}
+                        sheen
                       />
                     </div>
                   ))}

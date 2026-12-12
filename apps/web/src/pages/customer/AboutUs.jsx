@@ -256,7 +256,8 @@ export default function AboutUs({ onNavigate }) {
       />
 
       {/* Story, with the archive photos laid out like an album page */}
-      <section style={{ backgroundColor: pageBg }}>
+      {/* overflow-x: clip keeps the tilted photos and their tape from widening the page on phones */}
+      <section style={{ backgroundColor: pageBg, overflowX: "clip" }}>
         <div className="max-w-6xl mx-auto px-6 sm:px-10 py-20 sm:py-24">
           <div className="grid md:grid-cols-[1fr_0.92fr] gap-16 lg:gap-20 items-center">
 
@@ -348,7 +349,7 @@ export default function AboutUs({ onNavigate }) {
       </section>
 
       {/* Visit: the Manila shop today */}
-      <section style={{ backgroundColor: pageBg }}>
+      <section style={{ backgroundColor: pageBg, overflowX: "clip" }}>
         <div className="max-w-6xl mx-auto px-6 sm:px-10">
           <hr className="m-0 border-0 border-t" style={{ borderColor: ruleC }}/>
         </div>

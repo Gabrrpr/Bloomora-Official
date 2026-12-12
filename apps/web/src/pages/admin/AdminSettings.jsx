@@ -398,16 +398,16 @@ export default function AdminSettings() {
           label="AI Customization (Describe & Mix/Match)"
           hint={toggleLoading ? "Saving..." : toggleSaved ? "Saved!" : "Disable during peak seasons to manage workload"}
         />
+        <p className="text-sm mt-2 leading-relaxed" style={{ color: t.subTxt }}>
+          When off, the home page hides the Make it Personal section and its hero slide, and the Make it Personal menu shows a "Coming soon" note with buttons to message you on the website or on Viber. Describe and Mix and Match stop generating designs.
+        </p>
         <Divider />
         <Toggle
           checked={lalamoveEnabled}
           onChange={handleToggleLalamove}
           label="Lalamove Delivery"
-          hint={lalamoveLoading ? "Saving..." : lalamoveSaved ? "Saved!" : "Enable/Disable Lalamove delivery at checkout"}
+          hint={lalamoveLoading ? "Saving..." : lalamoveSaved ? "Saved!" : "Checkout currently offers only Esting's Delivery and store pickup, so customers won't see Lalamove either way"}
         />
-        <p className="text-sm mt-2" style={{ color: t.subTxt }}>
-          When disabled, customers will see a message and grayed-out buttons on DescribeArrangement and MixAndMatch pages.
-        </p>
       </SectionCard>
 
       {/* Account Security */}

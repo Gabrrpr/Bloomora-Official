@@ -922,7 +922,7 @@ function FeaturedPreview({ data, products, isDark }) {
   const bannerBdr= isDark ? "#1a3323" : "#eef3ee"
   const tileBdr  = isDark ? "#1e3a28" : "#e6efe6"
   const tileBg   = isDark ? "#0f1a14" : "#f5faf5"
-  const sectionBg= isDark ? "#111827" : "#ffffff"
+  const sectionBg= isDark ? "#111827" : "#fafafa"
   const secHdrC  = isDark ? "#f3f4f6" : "#1f2937"
   const placeBg  = isDark ? "#0f172a" : "#f4f8f4"
 
@@ -940,7 +940,7 @@ function FeaturedPreview({ data, products, isDark }) {
             <h2 className="text-lg font-bold mb-2 leading-tight" style={{ color: headingC }}>
               {data.banner.heading || "(heading)"}
             </h2>
-            <div className="w-10 h-[2px] rounded-sm mx-auto lg:mx-0 mb-2" style={{ backgroundColor: G }} />
+            <div className="w-10 h-[2px] rounded-sm mx-auto lg:mx-0 mb-2" style={{ backgroundColor: accentG, boxShadow: isDark ? "0 0 8px rgba(74,222,128,0.6)" : "none" }} />
             <p className="text-[11px] mb-3 leading-relaxed" style={{ color: subC }}>
               {data.banner.description || "(description)"}
             </p>
@@ -960,7 +960,7 @@ function FeaturedPreview({ data, products, isDark }) {
               const linked = tileProducts[i]
               return (
                 <div key={i} className={i === 1 ? "lg:mt-4" : ""}>
-                  <div className="relative aspect-square overflow-hidden rounded-lg"
+                  <div className="relative aspect-square overflow-hidden rounded-xl"
                     style={{ border: `1px solid ${tileBdr}`, backgroundColor: tileBg }}>
                     {linked?.image ? (
                       <img src={linked.image} alt={cat.label} className="w-full h-full object-cover" />
@@ -971,9 +971,9 @@ function FeaturedPreview({ data, products, isDark }) {
                         </svg>
                       </div>
                     )}
-                    <div className="absolute inset-0 flex items-end p-1.5"
-                      style={{ background: "linear-gradient(to top, rgba(12,87,62,0.78) 0%, rgba(12,87,62,0.05) 55%, transparent 100%)" }}>
-                      <p className="text-white text-[9px] font-semibold leading-tight w-full text-center">
+                    <div className="absolute inset-0 flex flex-col justify-end p-1.5"
+                      style={{ background: "linear-gradient(to top, rgba(12,87,62,0.85) 0%, rgba(12,87,62,0.1) 60%, transparent 100%)" }}>
+                      <p className="text-white text-[9px] font-bold leading-tight w-full text-left">
                         {cat.label || "(label)"}
                       </p>
                     </div>
@@ -989,7 +989,7 @@ function FeaturedPreview({ data, products, isDark }) {
         <div className="px-4 py-4">
           <div className="flex items-end justify-between mb-3">
             <div className="flex items-center gap-2">
-              <div className="w-[2px] h-4 rounded-sm shrink-0" style={{ backgroundColor: G }} />
+              <div className="w-[2px] h-6 rounded-sm shrink-0" style={{ backgroundColor: accentG, boxShadow: isDark ? "0 0 8px rgba(74,222,128,0.6)" : "none" }} />
               <div>
                 <p className="text-[9px] font-bold tracking-widest uppercase" style={{ color: accentG }}>
                   {data.sectionEyebrow || "Featured"}
@@ -1006,11 +1006,14 @@ function FeaturedPreview({ data, products, isDark }) {
               const ribbon = data.featured[i].ribbonOverride ?? p?.ribbon
               const ribbonColor = RIBBON_COLORS[ribbon]
               return (
-                <div key={i} className="rounded-md overflow-hidden"
-                  style={{ backgroundColor: isDark ? "#1a2332" : "#fff", border: `1px solid ${isDark ? "#2d3748" : "#e8e8e8"}` }}>
+                <div key={i} className="flex flex-col rounded-lg overflow-hidden"
+                  style={{ backgroundColor: isDark ? "#1a2332" : "#fff", border: `1px solid ${isDark ? "#2d3748" : "#f3f4f6"}` }}>
                   <div className="relative aspect-square overflow-hidden" style={{ backgroundColor: placeBg }}>
                     {p?.image ? (
-                      <img src={p.image} alt={p.name} className="w-full h-full object-cover" />
+                      <>
+                        <img src={p.image} alt={p.name} className="w-full h-full object-cover" />
+                        <div className="feat-sheen" />
+                      </>
                     ) : (
                       <div className="w-full h-full flex flex-col items-center justify-center gap-1">
                         <svg width="16" height="16" fill="none" stroke={subC} strokeWidth={1.5} viewBox="0 0 24 24">
@@ -1031,14 +1034,18 @@ function FeaturedPreview({ data, products, isDark }) {
                       </div>
                     )}
                   </div>
-                  <div className="px-2 py-2">
-                    <p className="text-[10px] font-bold mb-0.5" style={{ color: isDark ? "#4ade80" : G }}>
-                      {p ? `₱${Number(p.price || 0).toLocaleString()}` : "—"}
-                    </p>
-                    <p className="text-[10px] font-semibold leading-tight line-clamp-1"
-                      style={{ color: isDark ? "#e2e8f0" : "#374151" }}>
+                  <div className="px-2 py-2 flex flex-col flex-1">
+                    {p?.category && (
+                      <p className="text-[7px] font-bold uppercase tracking-wider mb-0.5" style={{ color: subC }}>{p.category}</p>
+                    )}
+                    <p className="text-[10px] font-bold leading-tight line-clamp-2 mb-1" style={{ color: headingC }}>
                       {p?.name || "(no product selected)"}
                     </p>
+                    {p && (
+                      <p className="text-[10px] font-extrabold mt-auto" style={{ color: accentG }}>
+                        ₱{Number(p.price || 0).toLocaleString()}
+                      </p>
+                    )}
                   </div>
                 </div>
               )

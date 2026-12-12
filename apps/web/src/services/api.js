@@ -166,8 +166,15 @@ export const api = {
   },
 
   async deleteChatMessage(messageId) {
-    return await api.request(`/chats/messages/${messageId}`, { 
-      method: 'DELETE' 
+    return await api.request(`/chats/messages/${messageId}`, {
+      method: 'DELETE'
+    });
+  },
+
+  // Staff only: removes every message in a customer's conversation with the shop.
+  async deleteConversation(customerId) {
+    return await api.request(`/chats/conversations/${customerId}`, {
+      method: 'DELETE'
     });
   },
   

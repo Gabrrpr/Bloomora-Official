@@ -64,7 +64,7 @@ function WishlistBtn({ id, wishlist, toggleWishlist, small, isDark }) {
   );
 }
 
-export default function GridCard({ product, wishlist, toggleWishlist, onPreview, tone = "default" }) {
+export default function GridCard({ product, wishlist, toggleWishlist, onPreview, tone = "default", sheen = false }) {
   const isSale = tone === "sale";
   const { formatPrice } = useCurrency() || {};
   const { isDark } = useTheme();
@@ -115,6 +115,8 @@ export default function GridCard({ product, wishlist, toggleWishlist, onPreview,
           decoding="async"
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
         />
+        {/* The same diagonal shine as the featured products on the home page */}
+        {sheen && !isOutOfStock && <div className="feat-sheen" aria-hidden="true" />}
 
         {product.sold_count > 10 && !isOutOfStock && (
           <div className="absolute top-2 left-2 bg-red-500 text-white text-[10px] font-bold px-2.5 py-1 rounded shadow-sm z-10 tracking-wide">

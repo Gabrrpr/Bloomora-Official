@@ -1,4 +1,4 @@
-﻿import { useState, useRef, useEffect, useCallback, useMemo } from "react"
+﻿import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from "react"
 import { useAuth } from '../context/AuthContext.jsx'
 import { useTheme } from '../context/ThemeContext.jsx'
 import { api } from '../services/api.js'
@@ -88,7 +88,7 @@ export default function ChatWidget() {
   const { isDark } = useTheme()
 
   const [open, setOpen] = useState(false)
-  const [size, setSize] = useState("medium")
+  const [size, setSize] = useState("large")
   const [messages, setMessages] = useState([WELCOME_MESSAGE])
   const [input, setInput] = useState("")
   const [typing, setTyping] = useState(false)
@@ -161,6 +161,9 @@ export default function ChatWidget() {
   const [nudgeOn, setNudgeOn] = useState(false)
 
   const bottomRef = useRef(null)
+  const messagesBoxRef = useRef(null)
+  const shownCountRef = useRef(0)
+  const openedAtRef = useRef(0)
   const fileInputRef = useRef(null)
   const [faqOpen, setFaqOpen] = useState(true)
   const sentMessagesRef = useRef(new Set())
@@ -456,7 +459,26 @@ export default function ChatWidget() {
       if (wsRef.current) { wsRef.current.close(); wsRef.current = null }
     }
   }, [user])
-  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }) }, [messages, typing])
+  // Open the chat where the conversation left off: jump straight to the latest
+  // message (no scrolling through the history), and only glide for a new one.
+  useEffect(() => {
+    if (open) { openedAtRef.current = Date.now(); shownCountRef.current = 0 }
+  }, [open])
+  useLayoutEffect(() => {
+    const box = messagesBoxRef.current
+    if (!open || !box) return
+    const added = messages.length - shownCountRef.current
+    shownCountRef.current = messages.length
+    const justOpened = Date.now() - openedAtRef.current < 1500
+    if (justOpened || added > 1) box.scrollTop = box.scrollHeight
+    else box.scrollTo({ top: box.scrollHeight, behavior: "smooth" })
+  }, [messages, typing, open])
+  // Photos in the history finish loading after the jump; keep the view pinned
+  // to the bottom while that happens.
+  const keepAtBottom = useCallback(() => {
+    const box = messagesBoxRef.current
+    if (box && Date.now() - openedAtRef.current < 4000) box.scrollTop = box.scrollHeight
+  }, [])
   const handleKeyDown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSend() } }
   const handleQuickReply = (question) => {
     if (!user || !sessionId || busy || sending) return
@@ -644,7 +666,7 @@ export default function ChatWidget() {
             </div>
 
             {/* Messages */}
-            <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3" style={{ backgroundColor: msgAreaBg }}>
+            <div ref={messagesBoxRef} className="flex-1 overflow-y-auto px-4 py-4 space-y-3" style={{ backgroundColor: msgAreaBg }}>
               {messages.map(msg => (
                 <div key={msg.id} className={`group flex items-end gap-2 ${msg.from === "user" ? "justify-end" : "justify-start"}`}>
                   {msg.from === "user" && (
@@ -663,7 +685,7 @@ export default function ChatWidget() {
                     
                     {msg.image && (
                       <div className={`mb-1 ${msg.from === "user" ? "flex justify-end" : ""}`}>
-                        <img src={msg.image} alt="Attached" className="rounded-xl object-cover shadow-sm" style={{ maxWidth: "180px", maxHeight: "160px", borderRadius: msg.from === "user" ? "18px 18px 4px 18px" : "18px 18px 18px 4px", border: msg.from === "bot" ? `1px solid ${botMsgBdr}` : "none" }} />
+                        <img src={msg.image} alt="Attached" onLoad={keepAtBottom} className="rounded-xl object-cover shadow-sm" style={{ maxWidth: "180px", maxHeight: "160px", borderRadius: msg.from === "user" ? "18px 18px 4px 18px" : "18px 18px 18px 4px", border: msg.from === "bot" ? `1px solid ${botMsgBdr}` : "none" }} />
                       </div>
                     )}
                     {msg.text && (

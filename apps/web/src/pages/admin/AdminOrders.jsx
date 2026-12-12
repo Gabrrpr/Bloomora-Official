@@ -6,6 +6,8 @@ import { Pagination } from "./_adminShared"
 import estingsWordmark from "../../assets/Estings.svg"
 // 🚀 NEW: Import Fallback Image
 import ImageNotFound from "../../assets/default-img/ImageNotFound.webp"
+import FlowerLoader from "../../components/FlowerLoader.jsx"
+import ForwardReportModal from "../../components/admin/ForwardReportModal.jsx"
 
 const ORDER_WORKFLOW_STATUSES = ["Paid", "Confirmed", "Preparing", "Ready for Pickup", "Completed", "Cancelled"]
 const ORDER_STATUSES = ["All", ...ORDER_WORKFLOW_STATUSES]
@@ -28,42 +30,6 @@ const PRINT_STATUS_META = [
   { key: "Completed",       label: "Completed",       cls: "s-delivered" },
   { key: "Cancelled",       label: "Cancelled",       cls: "s-cancelled" },
 ]
-
-function FlowerLoader({ message = "Loading...", isDark = false }) {
-  const petals = [
-    { angle: 0,   color: "#f48fb1" },
-    { angle: 60,  color: "#ec407a" },
-    { angle: 120, color: "#e91e63" },
-    { angle: 180, color: "#f06292" },
-    { angle: 240, color: "#c2185b" },
-    { angle: 300, color: "#f48fb1" },
-  ]
-  return (
-    <>
-      <style>{`
-        @keyframes adminPetalBloom {
-          0%, 100% { opacity: 0.2; }
-          50%        { opacity: 1;   }
-        }
-      `}</style>
-      <div className="flex flex-col items-center justify-center rounded-xl"
-        style={{ minHeight: "60vh", backgroundColor: isDark ? "#0f172a" : "transparent" }}>
-        <svg width="120" height="120" viewBox="0 0 100 100">
-          {petals.map(({ angle, color }, i) => (
-            <g key={i} transform={`rotate(${angle} 50 50)`}>
-              <ellipse cx="50" cy="27" rx="9.5" ry="21" fill={color}
-                style={{ animation: `adminPetalBloom 1.4s ease-in-out ${(i * 0.2).toFixed(2)}s infinite`, animationFillMode: "both" }} />
-            </g>
-          ))}
-          <circle cx="50" cy="50" r="12" fill="#2E8B34" />
-          <circle cx="50" cy="50" r="7"  fill="#f9c6d0" />
-          <circle cx="50" cy="50" r="3.5" fill="#fff" opacity="0.7" />
-        </svg>
-        <p className="mt-4 text-sm font-medium tracking-wide" style={{ color: isDark ? "#94a3b8" : "#6b7280" }}>{message}</p>
-      </div>
-    </>
-  )
-}
 
 function SelectFilter({ value, onChange, options, minWidth = "130px", isDark }) {
   const bg  = isDark ? "#1e293b" : "white"
@@ -697,6 +663,7 @@ export default function AdminOrders() {
   }
 
   const handlePrint = () => window.print()
+  const [forwardOpen, setForwardOpen] = useState(false)
   const printDate   = new Date().toLocaleDateString("en-PH", { year: "numeric", month: "long", day: "numeric" })
   const printTime   = new Date().toLocaleTimeString("en-PH", { hour: "2-digit", minute: "2-digit" })
 
@@ -738,13 +705,13 @@ export default function AdminOrders() {
       }))
   })()
 
-  const printScope = [
+  const reportFilters = [
     statusFilter !== "All" ? `Status: ${statusFilter}` : "All Statuses",
     branch !== "All Branches" ? `Branch: ${branch}` : "All Branches",
     dateRange !== "All Time" ? `Period: ${dateRange}` : "All Time",
     search ? `Search: "${search}"` : null,
-    `${filtered.length} order${filtered.length === 1 ? "" : "s"}`,
-  ].filter(Boolean).join("   ·   ")
+  ].filter(Boolean)
+  const printScope = [...reportFilters, `${filtered.length} order${filtered.length === 1 ? "" : "s"}`].join("   ·   ")
 
   const payPill = p => {
     const v = (p || "pending").toLowerCase()
@@ -838,6 +805,7 @@ export default function AdminOrders() {
         }
         @keyframes ordersRise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
         .orders-rise { animation: ordersRise 0.85s ease-out both; }
+        .orders-fwd:hover { filter: brightness(1.08); transform: translateY(-1px); }
 
         @keyframes posSlideIn {
           from { transform: translateX(100%); }
@@ -1632,9 +1600,21 @@ export default function AdminOrders() {
             <span className="text-sm font-semibold text-green-500">↑ 0% vs last week</span>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <ExportCsvButton onClick={handleCSV} isDark={isDark} />
           <PrintButton onClick={handlePrint} isDark={isDark} />
+          <button
+            type="button"
+            onClick={() => setForwardOpen(true)}
+            title="Email this report to the San Fernando, Pampanga branch"
+            className="no-print orders-fwd flex items-center justify-center gap-1.5 px-3.5 py-2 text-sm font-semibold rounded-md whitespace-nowrap text-white transition-all active:scale-95"
+            style={{ background: `linear-gradient(135deg, ${DG}, ${G})`, boxShadow: "0 6px 16px -8px rgba(12,87,62,0.7)" }}
+          >
+            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5" />
+            </svg>
+            Forward to branch
+          </button>
         </div>
       </div>
 
@@ -1781,6 +1761,19 @@ export default function AdminOrders() {
           </div>
         </div>
       </div>
+
+      <ForwardReportModal
+        isOpen={forwardOpen}
+        onClose={() => setForwardOpen(false)}
+        isDark={isDark}
+        filters={{ status: statusFilter, search, branch, dateRange }}
+        scopeParts={reportFilters}
+        pageOrders={filtered}
+        totalOrders={totalOrders}
+        statusOrder={PRINT_STATUS_META.map(d => d.key)}
+        formatStatus={formatStatus}
+        formatBranch={formatBranchName}
+      />
 
       {/* ── Printable report ── */}
       <div id="orders-print-area">

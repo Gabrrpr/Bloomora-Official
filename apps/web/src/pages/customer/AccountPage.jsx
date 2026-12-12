@@ -11,12 +11,6 @@ import { VIBER_DISPLAY, VIBER_URL, openSiteChat } from "../../utils/shopContact"
 import { prepareAvatarFile } from "../../utils/avatarImage"
 import pageBg5 from "../../assets/PageBG5.webp"
 import SkeletonImage, { ensureSkeletonStyles } from "../../components/SkeletonImage"
-import rosesEucalyptus from "../../assets/decor/roses-eucalyptus.webp"
-import tulipsOrange from "../../assets/decor/tulips-orange.webp"
-import blossomsPink from "../../assets/decor/blossoms-pink.webp"
-import tulipsPink from "../../assets/decor/tulips-pink.webp"
-import tulipsMixed from "../../assets/decor/tulips-mixed.webp"
-import rosesPurple from "../../assets/decor/roses-purple.webp"
 import Orders from "./Orders"
 
 const G   = "#2E8B34"
@@ -79,17 +73,6 @@ function Icon({ d, className = "w-4 h-4", strokeWidth = 1.8, style }) {
   )
 }
 
-// A real flower photo for each section, picked to match its color.
-const SECTION_PHOTOS = {
-  overview: rosesEucalyptus,
-  orders:   tulipsOrange,
-  details:  blossomsPink,
-  address:  tulipsPink,
-  password: tulipsMixed,
-  settings: rosesPurple,
-  wishlist: blossomsPink,
-}
-
 function Avatar({ user, size = 64, ring, fontSize = 22 }) {
   const url = user?.profilePictureUrl || user?.profile_picture_url
   const initials = `${user?.firstName?.[0] || ""}${user?.lastName?.[0] || ""}`.toUpperCase() || "U"
@@ -106,22 +89,17 @@ function PanelShell({ id, isDark, title, description, action, children }) {
   return (
     <section className="rounded-[22px] overflow-hidden"
       style={{ backgroundColor: p.card, border: `1px solid ${p.cardBdr}`, boxShadow: isDark ? "none" : "0 1px 2px rgba(16,24,20,0.04), 0 12px 32px -18px rgba(16,24,20,0.16)" }}>
-      <header className="relative overflow-hidden" style={{ backgroundColor: t.tint, borderBottom: `1px solid ${t.line}` }}>
-        {/* Section flowers: a strip on top on phones, fading in from the right on larger screens */}
-        <div className="acc-photo-top sm:hidden h-[92px]" aria-hidden="true">
-          <img src={SECTION_PHOTOS[id]} alt="" className="w-full h-full object-cover" draggable={false} style={{ opacity: isDark ? 0.8 : 1 }}/>
-        </div>
-        <div className="acc-photo-side hidden sm:block absolute inset-y-0 right-0 w-[44%] max-w-[420px] pointer-events-none" aria-hidden="true">
-          <img src={SECTION_PHOTOS[id]} alt="" className="w-full h-full object-cover" draggable={false} style={{ opacity: isDark ? 0.8 : 1 }}/>
-        </div>
-        <div className="relative px-5 sm:px-8 pt-3 sm:pt-7 pb-5 sm:pb-6 sm:pr-[46%] lg:pr-[40%]">
-          <p className="flex items-center gap-2 text-[11.5px] font-bold uppercase tracking-[0.14em] mb-2" style={{ color: t.c }}>
-            <Icon d={ICONS[id]} className="w-4 h-4" strokeWidth={2}/>
-            {s.eyebrow}
-          </p>
-          <h2 className="acc-serif text-[27px] sm:text-[32px] font-medium leading-[1.08]" style={{ color: p.ink }}>{title}</h2>
-          {description && <p className="text-[14px] leading-relaxed mt-1.5 max-w-xl" style={{ color: p.body }}>{description}</p>}
-          {action && <div className="mt-4">{action}</div>}
+      <header style={{ backgroundColor: t.tint, borderBottom: `1px solid ${t.line}` }}>
+        <div className="px-5 sm:px-8 pt-5 sm:pt-7 pb-5 sm:pb-6 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+          <div className="min-w-0">
+            <p className="flex items-center gap-2 text-[11.5px] font-bold uppercase tracking-[0.14em] mb-2" style={{ color: t.c }}>
+              <Icon d={ICONS[id]} className="w-4 h-4" strokeWidth={2}/>
+              {s.eyebrow}
+            </p>
+            <h2 className="acc-serif text-[27px] sm:text-[32px] font-medium leading-[1.08]" style={{ color: p.ink }}>{title}</h2>
+            {description && <p className="text-[14px] leading-relaxed mt-1.5 max-w-xl" style={{ color: p.body }}>{description}</p>}
+          </div>
+          {action && <div className="flex-shrink-0">{action}</div>}
         </div>
       </header>
       <div className="px-5 sm:px-8 py-6 sm:py-8">{children}</div>
@@ -233,8 +211,10 @@ function EmptyState({ id, isDark, title, text, action }) {
   const t = tone(id, isDark), p = pal(isDark)
   return (
     <div className="flex flex-col items-center text-center py-10 px-4 rounded-2xl" style={{ backgroundColor: t.tint, border: `1px dashed ${t.line}` }}>
-      <img src={SECTION_PHOTOS[id]} alt="" className="w-16 h-16 rounded-full object-cover mb-3" draggable={false}
-        style={{ boxShadow: `0 0 0 4px ${isDark ? "#131d30" : "#ffffff"}, 0 0 0 5px ${t.line}` }}/>
+      <div className="w-14 h-14 rounded-full flex items-center justify-center mb-3"
+        style={{ backgroundColor: isDark ? "#131d30" : "#ffffff", color: t.c, boxShadow: `0 0 0 1px ${t.line}` }}>
+        <Icon d={ICONS[id]} className="w-6 h-6" strokeWidth={1.8}/>
+      </div>
       <p className="acc-serif text-[20px] font-medium" style={{ color: p.ink }}>{title}</p>
       <p className="text-[13.5px] mt-1 max-w-xs" style={{ color: p.body }}>{text}</p>
       {action && <div className="mt-5">{action}</div>}
@@ -1176,8 +1156,6 @@ export default function AccountPage({ onNavigate }) {
         .acc-nav{transition:background-color .15s ease, color .15s ease}
         .acc-hero-shade{background:linear-gradient(to right,rgba(28,18,10,0.82) 0%,rgba(28,18,10,0.6) 42%,rgba(28,18,10,0.1) 72%,rgba(28,18,10,0) 100%)}
         @media (max-width: 767px){.acc-hero-shade{background:linear-gradient(to bottom,rgba(28,18,10,0.55) 0%,rgba(28,18,10,0.78) 100%)}}
-        .acc-photo-side{-webkit-mask-image:linear-gradient(to right,transparent 0%,rgba(0,0,0,.6) 28%,#000 60%);mask-image:linear-gradient(to right,transparent 0%,rgba(0,0,0,.6) 28%,#000 60%)}
-        .acc-photo-top{-webkit-mask-image:linear-gradient(to bottom,#000 35%,transparent 100%);mask-image:linear-gradient(to bottom,#000 35%,transparent 100%)}
         @keyframes accSpin{to{transform:rotate(360deg)}}
         .acc-spin{animation:accSpin .8s linear infinite}
         @media (prefers-reduced-motion: reduce){.acc-panel{animation:none !important}}
