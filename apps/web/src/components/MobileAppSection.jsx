@@ -4,9 +4,8 @@ import mobileDemo from "../assets/mobileDemo.mp4"
 const G  = "#2E8B34"
 const DG = "#0C573E"
 
-// Where the "Download the App" button points. Update this to your real
-// download/landing page when it's ready.
-const DOWNLOAD_URL = "/download"
+// Update this URL when publishing a new Android release.
+const DOWNLOAD_URL = "https://github.com/Gabrrpr/Bloomora-Official/releases/download/mobile-v1.0.0/Estings-Flower-Shop-v1.0.0.apk"
 
 const FEATURES = [
   "Everything from the website, in a compact app",
